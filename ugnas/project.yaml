@@ -58,14 +58,14 @@ i18n:
   en-US:
     name: NewBot
     description: A team of AI assistants running on your UGREEN NAS. Desktop and mobile ready.
-    author: thinkcodee (based on NewBot by Zhu Kunpeng)
+    author: Zhu Kunpeng (https://github.com/zhukunpenglinyutong/newbot)
     official: https://github.com/thinkcodee/new-bot-ugapp
     help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee
   zh-CN:
     name: NewBot
     description: 运行在绿联 NAS 上的 AI 助手团队，支持 PC 与手机端访问。
-    author: thinkcodee（基于 Zhu Kunpeng 的 NewBot）
+    author: Zhu Kunpeng（https://github.com/zhukunpenglinyutong/newbot）
     official: https://github.com/thinkcodee/new-bot-ugapp
     help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee
