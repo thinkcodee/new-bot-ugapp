@@ -23,6 +23,7 @@ fi
 # 支持精确匹配（1.0.6.0014）、三段前缀匹配（1.0.6 -> 该三段下最新的段落）
 THREE_PART="$(printf '%s' "$VERSION" | cut -d. -f1-3)"
 
+# 优先精确匹配 x.y.z.b；未命中则按三段版本号取该版本下的最新构建段落
 SECTION="$(awk -v ver="$VERSION" '
   index($0, "## [" ver "]") == 1 { found = 1; next }
   found && index($0, "## [") == 1 { exit }
@@ -30,10 +31,10 @@ SECTION="$(awk -v ver="$VERSION" '
 ' "$CHANGELOG")"
 
 if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
-  # 按三段版本号匹配该版本下的最新一个构建段落
+  # 按三段版本号取该版本下的最新一个构建段落
   SECTION="$(awk -v ver="${THREE_PART}." '
-    index($0, "## [" ver) == 1 { found = 1; buf = ""; next }
-    found && index($0, "## [") == 1 { print buf; exit }
+    index($0, "## [" ver) == 1 { if (found) print buf; found = 1; buf = ""; next }
+    found && index($0, "## [") == 1 { print buf; found = 0; exit }
     found { buf = buf $0 "\n" }
     END { if (found) print buf }
   ' "$CHANGELOG")"
@@ -47,13 +48,7 @@ if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
   exit 1
 fi
 
-if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
-  echo "error: no changelog section found for version ${VERSION} in ${CHANGELOG}" >&2
-  exit 1
-fi
-
 BUILD="${GITHUB_RUN_NUMBER:-}"
-THREE_PART="$(printf '%s' "$VERSION" | cut -d. -f1-3)"
 cat <<EOF
 ## 更新日志
 
