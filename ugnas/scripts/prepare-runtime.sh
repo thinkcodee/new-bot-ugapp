@@ -27,7 +27,11 @@ for ARCH in amd64 arm64; do
 
   echo "[ugnas] downloading ${FILE} ..."
   curl -fsSL "${DIST}/${FILE}" -o "${TMP}/${FILE}"
-  (cd "$TMP" && grep "  ${FILE}\$" SHASUMS256.txt | shasum -a 256 -c -)
+  if command -v sha256sum >/dev/null 2>&1; then
+    (cd "$TMP" && grep "  ${FILE}\$" SHASUMS256.txt | sha256sum -c -)
+  else
+    (cd "$TMP" && grep "  ${FILE}\$" SHASUMS256.txt | shasum -a 256 -c -)
+  fi
   tar -xJf "${TMP}/${FILE}" -C "$TMP"
   cp "${TMP}/node-${NODE_VERSION}-linux-${NODE_ARCH}/bin/node" "${TARGET_DIR}/node"
   chmod 755 "${TARGET_DIR}/node"

@@ -1,0 +1,118 @@
+name: Build UGOS UPK (amd64 + arm64)
+
+# 在绿联官方要求的 Debian 12 环境中构建：
+# - amd64 / arm64 双架构 UPK 安装包
+# - 源码压缩包（tar.gz）
+# - 每个产物的 .sha256 校验文件与 SHA256SUMS.txt 汇总
+# 推送 main、打 v* 标签或手动触发时运行；打标签/手动勾选时同步发布 GitHub Release。
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      build:
+        description: "UPK build number (default: GitHub run number)"
+        required: false
+        default: ""
+      publish_release:
+        description: "Publish a GitHub Release with all artifacts"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-upk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:12
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      NODE_VERSION: v24.24.0
+      UGCLI_VERSION: v1.1.0.31
+    steps:
+      - name: Install system dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl xz-utils git
+          rm -rf /var/lib/apt/lists/*
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Node.js 24 and ugcli
+        run: |
+          curl -fsSL "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-x64.tar.xz" \
+            | tar -xJ -C /usr/local --strip-components=1
+          curl -fsSL "https://osswaf.ugnas.com/pro/ugcli/download/ugcli-${UGCLI_VERSION}-linux-amd64" \
+            -o /usr/local/bin/ugcli
+          chmod 755 /usr/local/bin/ugcli
+          node --version
+          ugcli --version
+
+      - name: Apply version from tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          sed -i -E "s/^version: .*/version: ${VER}/" ugnas/project.yaml
+          grep '^version:' ugnas/project.yaml
+
+      - name: Build amd64 and arm64 UPK packages
+        env:
+          BUILD: ${{ inputs.build || github.run_number }}
+        run: |
+          ./ugnas/scripts/build.sh
+
+      - name: Package source and generate SHA-256 checksums
+        id: collect
+        env:
+          BUILD_INPUT: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          BUILD="${BUILD_INPUT:-${GITHUB_RUN_NUMBER}}"
+          VERSION="$(grep -m1 '^version:' ugnas/project.yaml | awk '{print $2}')"
+          mkdir -p dist
+          cp ugnas/build_dir/pkgs/upk/*.upk dist/
+          git archive --format=tar.gz \
+            --prefix="new-bot-ugapp-${VERSION}-${BUILD}/" \
+            -o "dist/new-bot-ugapp-${VERSION}-${BUILD}-src.tar.gz" HEAD
+          (
+            cd dist
+            sha256sum *.upk *-src.tar.gz > SHA256SUMS.txt
+            for f in *.upk *-src.tar.gz; do
+              sha256sum "$f" > "$f.sha256"
+            done
+          )
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" == "main" || -z "$TAG" ]]; then
+            TAG="v${VERSION}-b${BUILD}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-bot-ugapp-${{ steps.collect.outputs.version }}-${{ steps.collect.outputs.build }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.collect.outputs.tag }}
+          name: NewBot UGOS v${{ steps.collect.outputs.version }} (build ${{ steps.collect.outputs.build }})
+          generate_release_notes: true
+          files: dist/*

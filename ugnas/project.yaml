@@ -47,23 +47,23 @@ install_risk:
   en-US: NewBot connects to the AI model services you configure over the internet.
   zh-CN: NewBot 需要访问您自行配置的 AI 模型服务，请确认已了解相关网络访问风险。
 license_agreement_link:
-  - https://github.com/thinkcodee/new-bot/blob/ugnas-upk/LICENSE
+  - https://github.com/thinkcodee/new-bot-ugapp/blob/main/LICENSE
 source_code_link:
-  - https://github.com/thinkcodee/new-bot
+  - https://github.com/thinkcodee/new-bot-ugapp
 technical_support_link:
-  - https://github.com/thinkcodee/new-bot/issues
+  - https://github.com/thinkcodee/new-bot-ugapp/issues
 i18n:
   en-US:
     name: NewBot
     description: A team of AI assistants running on your UGREEN NAS. Desktop and mobile ready.
     author: thinkcodee (based on NewBot by Zhu Kunpeng)
-    official: https://github.com/thinkcodee/new-bot
-    help: https://github.com/thinkcodee/new-bot/blob/ugnas-upk/ugnas/README.md
+    official: https://github.com/thinkcodee/new-bot-ugapp
+    help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee
   zh-CN:
     name: NewBot
     description: 运行在绿联 NAS 上的 AI 助手团队，支持 PC 与手机端访问。
     author: thinkcodee（基于 Zhu Kunpeng 的 NewBot）
-    official: https://github.com/thinkcodee/new-bot
-    help: https://github.com/thinkcodee/new-bot/blob/ugnas-upk/ugnas/README.md
+    official: https://github.com/thinkcodee/new-bot-ugapp
+    help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee

@@ -1,6 +1,6 @@
 # NewBot for UGOS（绿联 NAS 原生应用）
 
-本目录将 NewBot 移植为绿联 NAS 原生 UPK 应用，支持 **amd64 / arm64 双架构**与 **PC 端 / 手机端**访问。
+本仓库（`thinkcodee/new-bot-ugapp`）独立发布 NewBot 的绿联 NAS 原生 UPK 应用，支持 **amd64 / arm64 双架构**与 **PC 端 / 手机端**访问；上游 NewBot 同步仍在 `thinkcodee/new-bot` 仓库进行。
 移植代码集中在 `ugnas/` 与 `src/ugnas/`，对上游 Electron 源码仅改动 `src/main.tsx` 一个分支，便于持续合并上游更新。
 
 ## 架构
@@ -24,9 +24,18 @@ UGOS 网关 (proxy_path: api, UGREENlink 远程访问)
 - `project.yaml` 使用 `dynamic_port`（系统分配 `APP_HTTP_PORT`）+ `proxy_path: api` + `open_type: tab`：PC 浏览器、手机浏览器与 UGREENlink 远程访问共用同一入口。
 - 按官方《应用打开方式》与《登录认证》文档，`tab` 模式不能使用 UGOS Core 的 `getThirdToken` 鉴权，因此应用自行实现访问口令与会话管理。
 
-## 构建（Debian 12）
+## 构建（Debian 12 / GitHub Actions）
 
-官方要求用于安装测试或上架的 UPK 在 **Linux（Debian 12）** 上打包，以保证 Unix 文件权限正确。
+官方要求用于安装测试或上架的 UPK 在 **Linux（Debian 12）** 上打包，以保证 Unix 文件权限正确。本仓库的 `.github/workflows/build-upk.yml` 已在 `debian:12` 容器中自动完成构建，推送 `main`、打 `v*` 标签或手动触发 `Build UGOS UPK` 后，产出：
+
+- `amd64_*.upk` 与 `arm64_*.upk` 双架构安装包
+- `new-bot-ugapp-<version>-<build>-src.tar.gz` 源码压缩包
+- 每个产物的 `.sha256` 与 `SHA256SUMS.txt` 校验文件
+
+打标签或手动勾选 Publish Release 时会自动创建/更新 GitHub Release 并附上全部产物；每次运行也会上传 Actions Artifacts。
+同一 `version` 下再次打包必须递增 `BUILD`（默认取 GitHub Run Number，可在手动触发时指定）。
+
+本地 Debian 12 复现：
 
 ```bash
 # 1. 安装 ugcli（https://developer.ugnas.com/cn/doc/tools/ugcli）
@@ -34,12 +43,11 @@ curl -fsSL https://osswaf.ugnas.com/pro/ugcli/download/ugcli-v1.1.0.31-linux-amd
 chmod +x /usr/local/bin/ugcli
 
 # 2. 构建（自动完成后端打包、前端构建、双架构 Node 24 运行时下载、校验与打包）
-cd new-bot
+cd new-bot-ugapp
 BUILD=1 ./ugnas/scripts/build.sh
 ```
 
 产物：`ugnas/build_dir/pkgs/upk/{amd64,arm64}_nasync_com.personal.thinkcodee.newbot_1.0.4.0001.upk`
-同一 `version` 下再次打包必须递增 `BUILD`。
 
 在 macOS 上执行 `build.sh` 会完成构建与 `ugcli check`，但跳过 `ugcli pack`。
 
