@@ -30,9 +30,12 @@
 
 - **NewBot 核心能力**：主 Bot 接活分派，其他 Bot 各管一摊；支持后台任务、定时任务、可复用 Flow、小应用、资料库与多种模型服务。
 - **UGOS 原生 UPK**：遵循绿联 UPK 规范，使用系统动态端口（`APP_HTTP_PORT`）与网关代理（`proxy_path: api`），兼容 UGREENlink 远程访问。
+- **桌面原生窗口**：桌面点击图标在 UGOS 桌面内以独立窗口打开（`open_type: inner`），由系统网关鉴权，**无需访问口令**。
+- **Web 浏览器访问**（可选）：手机或其它设备可在浏览器直接打开，走独立端口（显示 IP、端口与访问地址），访问需口令。
 - **双架构**：同时构建 `amd64`（x86_64 NAS）与 `arm64`（ARM NAS），每个包自带对应架构的 Node.js 24 运行时，不依赖设备额外安装环境。
 - **PC 端 + 手机端**：宽屏打开完整版 `App`（含设置、资料库等），窄屏自动切换手机版 `PhoneApp`，两端共用同一份数据。
-- **访问口令保护**（可选）：在应用设置中配置访问口令后，浏览器访问需登录，会话以 `HttpOnly` Cookie 保持。
+- **访问口令保护**（可选）：在应用设置中配置访问口令后，浏览器访问需登录，会话以 `HttpOnly` Cookie 保持 7 天。
+- **自定义工作空间目录**：可授权个人文件夹/共享文件夹给应用，并在设置中把工作空间切到该目录。
 - **数据留在本地 NAS**：对话、资料库与 API Key 加密凭证均存放在 `UGAPP_DATA_DIR`。
 
 ## 下载与校验
@@ -63,10 +66,13 @@ sha256sum -c SHA256SUMS.txt
 
 ## 首次使用
 
-1. PC 端在桌面或浏览器打开应用；手机端通过 UGOS 手机客户端或 UGREENlink 域名打开，两端共用同一份数据。
-2. 首次使用请在 PC 端「设置 → 模型服务」配置你自己的模型服务 API Key。
-3. 如需口令保护，在「应用中心 → 应用设置 → 访问口令」中设置并重启应用；此后浏览器首次打开需输入口令。
-4. 应用日志位于 `/var/packages/com.personal.thinkcodee.newbot/log/com.personal.thinkcodee.newbot.log`，数据目录为 `/volumeN/@appdata/com.personal.thinkcodee.newbot`。
+1. **桌面端**：在 UGOS 桌面点击 NewBot 图标，会在桌面内以独立窗口打开（免口令）。
+2. **手机端**：用 UGOS 手机客户端打开；或在手机浏览器访问「设置 → Web 浏览器访问」里显示的 `http://<NAS IP>:<端口>`（需要访问口令）。
+3. 首次使用请在 PC 端「设置 → 模型服务」配置你自己的模型服务 API Key。
+4. 如需口令保护，在「应用中心 → 应用设置 → 访问口令」中设置并重启应用；此后浏览器打开需输入口令。
+5. **Web 浏览器访问**可在「应用中心 → 应用设置」中开关（`开启 Web 浏览器访问`）并改端口（`Web 浏览器端口`，避免与其它服务冲突）。
+6. **自定义工作空间**：先在「应用中心 → 应用设置」授权个人文件夹或共享文件夹，再在应用内「设置 → Web 浏览器访问 → 已授权目录」中选一个设为工作空间（重启生效）。
+7. 应用日志位于 `/var/packages/com.personal.thinkcodee.newbot/log/com.personal.thinkcodee.newbot.log`，数据目录为 `/volumeN/@appdata/com.personal.thinkcodee.newbot`。
 
 ## 构建与发布
 
