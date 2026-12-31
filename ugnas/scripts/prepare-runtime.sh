@@ -9,7 +9,7 @@ DIST="https://nodejs.org/dist/${NODE_VERSION}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-curl -fsSL "${DIST}/SHASUMS256.txt" -o "${TMP}/SHASUMS256.txt"
+curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "${DIST}/SHASUMS256.txt" -o "${TMP}/SHASUMS256.txt"
 
 for ARCH in amd64 arm64; do
   case "$ARCH" in
@@ -26,7 +26,7 @@ for ARCH in amd64 arm64; do
   fi
 
   echo "[ugnas] downloading ${FILE} ..."
-  curl -fsSL "${DIST}/${FILE}" -o "${TMP}/${FILE}"
+  curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "${DIST}/${FILE}" -o "${TMP}/${FILE}"
   if command -v sha256sum >/dev/null 2>&1; then
     (cd "$TMP" && grep "  ${FILE}\$" SHASUMS256.txt | sha256sum -c -)
   else
