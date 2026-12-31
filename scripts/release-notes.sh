@@ -31,12 +31,11 @@ SECTION="$(awk -v ver="$VERSION" '
 ' "$CHANGELOG")"
 
 if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
-  # 按三段版本号取该版本下的最新一个构建段落
+  # 按三段版本号取该版本下的**第一个**（最新的）构建段落
   SECTION="$(awk -v ver="${THREE_PART}." '
-    index($0, "## [" ver) == 1 { if (found) print buf; found = 1; buf = ""; next }
-    found && index($0, "## [") == 1 { print buf; found = 0; exit }
-    found { buf = buf $0 "\n" }
-    END { if (found) print buf }
+    index($0, "## [" ver) == 1 { found = 1; next }
+    found && index($0, "## [") == 1 { exit }
+    found { print }
   ' "$CHANGELOG")"
   if [ -n "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
     VERSION="${THREE_PART}"
