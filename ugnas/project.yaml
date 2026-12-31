@@ -13,9 +13,10 @@ supports:
   - pc
 # UGOS 应用沙箱默认只映射 /lib、/sys、/dev，不声明 SYSTEM.EXEC_SYSTEM_COMMAND 时 /bin/sh 不可用，
 # 因此必须直接启动随包附带的 ELF 二进制，不能经过 shell 脚本（否则 systemd 报 203/EXEC）。
-# 另外应用启动后工作目录会被设为安装目录下的 data 子目录，start_cmd 中的相对路径按工作目录解析，
-# 所以这里必须写绝对路径（/var/packages/{app_id} 是安装目录的软链接）。
-start_cmd: /var/packages/com.personal.thinkcodee.newbot/bin/node /var/packages/com.personal.thinkcodee.newbot/bin/server.mjs
+# 可执行文件路径相对于应用安装目录（ugcli 会按 rootfs_{arch}/ 校验），因此写 bin/node；
+# 而入口脚本参数由 node 按进程 cwd 解析，应用启动后 cwd 是安装目录下的 data 子目录，
+# 所以脚本必须给绝对路径（/var/packages/{app_id} 是安装目录的软链接），否则报 MODULE_NOT_FOUND。
+start_cmd: bin/node /var/packages/com.personal.thinkcodee.newbot/bin/server.mjs
 dynamic_port:
   - key: http
     protocol: tcp
