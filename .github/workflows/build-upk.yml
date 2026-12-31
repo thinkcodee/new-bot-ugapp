@@ -51,6 +51,9 @@ jobs:
 
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 需要完整标签历史，用于在 Release 中生成与上一版本的对比链接
+          fetch-depth: 0
 
       - name: Install Node.js 24 and ugcli
         run: |
@@ -107,6 +110,22 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           ls -lh dist/
 
+      - name: Generate release notes from CHANGELOG
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.collect.outputs.version }}"
+          TAG="${{ steps.collect.outputs.tag }}"
+          PREVIOUS_TAG=""
+          PREVIOUS="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$PREVIOUS" ]; then
+            PREVIOUS_TAG="$PREVIOUS"
+          fi
+          ./scripts/release-notes.sh "$VERSION" "$PREVIOUS_TAG" "$TAG" > release-notes.md
+          echo "---- release notes ----"
+          cat release-notes.md
+
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -120,5 +139,5 @@ jobs:
         with:
           tag_name: ${{ steps.collect.outputs.tag }}
           name: NewBot UGOS v${{ steps.collect.outputs.version }} (build ${{ steps.collect.outputs.build }})
-          generate_release_notes: true
+          body_path: release-notes.md
           files: dist/*
