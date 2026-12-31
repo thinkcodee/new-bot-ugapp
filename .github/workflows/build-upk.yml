@@ -83,6 +83,7 @@ jobs:
           BUILD_INPUT: ${{ inputs.build }}
         run: |
           set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           BUILD="${BUILD_INPUT:-${GITHUB_RUN_NUMBER}}"
           VERSION="$(grep -m1 '^version:' ugnas/project.yaml | awk '{print $2}')"
           mkdir -p dist
