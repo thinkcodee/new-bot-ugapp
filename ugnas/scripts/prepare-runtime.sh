@@ -20,8 +20,28 @@ for ARCH in amd64 arm64; do
   TARGET_DIR="${ROOT}/ugnas/rootfs_${ARCH}/bin"
   mkdir -p "$TARGET_DIR"
 
-  if [ -x "${TARGET_DIR}/node" ] && "${TARGET_DIR}/node" --version 2>/dev/null | grep -q "v24"; then
-    echo "[ugnas] ${ARCH} runtime already present: $("${TARGET_DIR}/node" --version)"
+  # UGOS 应用沙箱只保证 /lib 只读可见，不保证 /lib64；将 Node 的 ELF 解释器改到 /lib 下。
+  patch_loader() {
+    if ! command -v patchelf >/dev/null 2>&1; then
+      return 0
+    fi
+    case "$ARCH" in
+      amd64) LOADER="/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2" ;;
+      arm64) LOADER="/lib/ld-linux-aarch64.so.1" ;;
+    esac
+    CURRENT="$(patchelf --print-interpreter "${TARGET_DIR}/node" 2>/dev/null || true)"
+    if [ "$CURRENT" != "$LOADER" ]; then
+      patchelf --set-interpreter "$LOADER" "${TARGET_DIR}/node"
+      echo "[ugnas] ${ARCH} interpreter -> ${LOADER}"
+    fi
+    if [ "$ARCH" = "amd64" ] && [ "$(uname -m)" = "x86_64" ]; then
+      "${TARGET_DIR}/node" --version
+    fi
+  }
+
+  if [ -x "${TARGET_DIR}/node" ] && [ -s "${TARGET_DIR}/node" ]; then
+    patch_loader
+    echo "[ugnas] ${ARCH} runtime already present"
     continue
   fi
 
@@ -35,5 +55,6 @@ for ARCH in amd64 arm64; do
   tar -xJf "${TMP}/${FILE}" -C "$TMP"
   cp "${TMP}/node-${NODE_VERSION}-linux-${NODE_ARCH}/bin/node" "${TARGET_DIR}/node"
   chmod 755 "${TARGET_DIR}/node"
+  patch_loader
   echo "[ugnas] ${ARCH} runtime ready: ${TARGET_DIR}/node"
 done

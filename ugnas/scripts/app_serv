@@ -1,5 +1,0 @@
-#!/bin/sh
-# UGOS 原生应用启动脚本：动态端口由系统通过 APP_HTTP_PORT 注入
-set -e
-DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-exec "$DIR/node" "$DIR/server.mjs"

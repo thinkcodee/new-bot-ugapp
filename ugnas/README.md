@@ -15,10 +15,11 @@ UGOS 网关 (proxy_path: api, UGREENlink 远程访问)
          ├── POST /api/call/<method>   # AppBridge 全量 RPC
          ├── GET  /api/events          # SSE 事件流
          ├── GET  /api/attachment|app|library/*
-         └── bin/app_serv -> bin/node bin/server.mjs
+         └── start_cmd: bin/node bin/server.mjs
 ```
 
-- 目录结构遵循官方打包规范：`rootfs_common/` 放 `icon.png` 与 `www/`，`rootfs_amd64/`、`rootfs_arm64/` 各自放 `bin/app_serv`、`bin/node`、`bin/server.mjs`（权限 0755）。
+- 目录结构遵循官方打包规范：`rootfs_common/` 放 `icon.png` 与 `www/`，`rootfs_amd64/`、`rootfs_arm64/` 各自放 `bin/node`、`bin/server.mjs`（权限 0755）。
+- `start_cmd` 直接启动随包附带的 `bin/node` ELF 二进制，**不能**经过 `#!/bin/sh` 包装脚本：UGOS 应用沙箱默认只映射 `/lib`、`/sys`、`/dev`，未声明 `SYSTEM.EXEC_SYSTEM_COMMAND` 时 `/bin/sh` 不可访问，会导致 systemd 报 `203/EXEC`。
 - 后端复用上游 `electron/handlers.ts`、`harness/*`、`shared/*`；构建时用 rolldown alias 将 `electron` / `electron-updater` 替换为 `ugnas/backend/*-shim.ts`，因此上游核心逻辑无需 fork 修改。
 - `safeStorage` 兼容层使用 `UGAPP_DATA_DIR/.credential.key`（AES-256-GCM，0600）保护模型服务 API Key。
 - `project.yaml` 使用 `dynamic_port`（系统分配 `APP_HTTP_PORT`）+ `proxy_path: api` + `open_type: tab`：PC 浏览器、手机浏览器与 UGREENlink 远程访问共用同一入口。

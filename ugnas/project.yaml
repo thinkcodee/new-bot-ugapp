@@ -11,7 +11,9 @@ product_series:
 supports:
   - app
   - pc
-start_cmd: bin/app_serv
+# UGOS 应用沙箱默认只映射 /lib、/sys、/dev，不声明 SYSTEM.EXEC_SYSTEM_COMMAND 时 /bin/sh 不可用。
+# 因此必须直接启动随包附带的 ELF 二进制，不能经过 shell 脚本（否则 systemd 报 203/EXEC）。
+start_cmd: bin/node bin/server.mjs
 dynamic_port:
   - key: http
     protocol: tcp

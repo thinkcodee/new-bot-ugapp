@@ -46,7 +46,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl xz-utils git
+            ca-certificates curl xz-utils git patchelf
           rm -rf /var/lib/apt/lists/*
 
       - name: Checkout

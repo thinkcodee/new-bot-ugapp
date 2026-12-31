@@ -44,8 +44,7 @@ for (const arch of ['amd64', 'arm64']) {
     format: 'esm',
     codeSplitting: false,
   })
-  await fs.copyFile(abs('ugnas/scripts/app_serv'), abs(`ugnas/rootfs_${arch}/bin/app_serv`))
-  await fs.chmod(abs(`ugnas/rootfs_${arch}/bin/app_serv`), 0o755)
+  await fs.chmod(abs(`ugnas/rootfs_${arch}/bin/server.mjs`), 0o644)
 }
 
 console.log('[ugnas] backend bundled -> ugnas/rootfs_{amd64,arm64}/bin/')
