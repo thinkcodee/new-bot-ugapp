@@ -68,6 +68,8 @@ interface Context {
   home: string
   dataDir: string
   previousLibrary?: string
+  /** Where the bots' files live (the library root). UGOS lets the user pick a mounted folder instead of `data/library`. */
+  libraryRoot?: string
   store: Store
   emit: (event: HarnessEvent) => void
   window: () => BrowserWindow | null
@@ -89,7 +91,16 @@ const SkillFilePath = z.string().min(1).max(1000)
  * The bridge methods the main process answers, by name: preload calls them over IPC, a paired device over HTTP.
  * Everything that comes in is untrusted input.
  */
-export function createHandlers({ home, dataDir, previousLibrary, store, emit, window, onLanguageChange }: Context) {
+export function createHandlers({
+  home,
+  dataDir,
+  previousLibrary,
+  libraryRoot,
+  store,
+  emit,
+  window,
+  onLanguageChange,
+}: Context) {
   const modelServices = createModelServices(home)
   const limits = createLimits(home)
   const reviewReports = createReportReviewer(store, modelServices.model, () => limits.get().modelSilenceSeconds, emit)
@@ -111,7 +122,7 @@ export function createHandlers({ home, dataDir, previousLibrary, store, emit, wi
       })),
     }
   }
-  const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR), previousLibrary)
+  const workspace = createWorkspace(libraryRoot || path.join(dataDir, LIBRARY_DIR), previousLibrary)
   const catalog = createModelCatalog()
   const prices = createPrices(home)
   const priceOf = (model: string): ModelPrice => {

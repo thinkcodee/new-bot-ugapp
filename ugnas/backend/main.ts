@@ -8,6 +8,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs'
 import http, { type IncomingMessage, type ServerResponse } from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
@@ -23,6 +24,7 @@ import type { HarnessEvent } from '../../shared/bridge'
 import { BYTES_KEY, REMOTE_API } from '../../shared/devices'
 import { setLanguage } from '../../shared/language'
 import { strings } from '../../shared/strings'
+import { readSettings, writeSettings } from './workspaceConfig'
 
 const FOLLOW_UP_TICK_MS = 30_000
 const PING_MS = 15_000
@@ -67,6 +69,9 @@ const DATA_DIR = path.join(HOME, 'data')
 const INSTALL_DIR = process.env.UGAPP_INSTALL_DIR || path.resolve(BIN_DIR, '..')
 const WWW_DIR = process.env.UGNAS_WWW_DIR || path.join(INSTALL_DIR, 'www')
 const HOST = '127.0.0.1' // project.yaml dynamic_port.http.scope = loopback，由 UGOS 网关代理访问
+// inner 窗口由 UGOS 网关代理并注入用户信息（Ugreen-Ttk 鉴权），无需口令；
+// 浏览器直连（手机/局域网）走 web 端口，需要访问口令。
+const WEB_ENABLED = (process.env.UGNAS_WEB_ENABLED || 'true').trim().toLowerCase() !== 'false'
 
 function dynamicHttpPort(): number {
   const direct = process.env.APP_HTTP_PORT || process.env.UGAPP_PORT_HTTP
@@ -81,7 +86,26 @@ function dynamicHttpPort(): number {
   return 21010
 }
 
+function dynamicWebPort(): number | undefined {
+  // 第二动态端口 web（scope: all）：供手机/局域网浏览器直连（可被设置关闭）
+  if (!WEB_ENABLED) return undefined
+  // 用户在应用设置里指定的自定义端口优先（防止与其它服务端口冲突）
+  const custom = Number(process.env.UGNAS_WEB_PORT)
+  if (Number.isInteger(custom) && custom > 0 && custom < 65536) return custom
+  const direct = process.env.APP_WEB_PORT || process.env.UGAPP_PORT_WEB
+  if (direct && /^\d+$/.test(direct)) return Number(direct)
+  try {
+    const ports: unknown = JSON.parse(process.env.UGAPP_PORTS_JSON || '{}')
+    if (ports && typeof ports === 'object' && 'web' in ports && typeof ports.web === 'number' && ports.web > 0)
+      return ports.web
+  } catch {
+    // 解析失败则不开 web 端口
+  }
+  return undefined
+}
+
 const LISTEN_PORT = dynamicHttpPort()
+const WEB_PORT = dynamicWebPort()
 
 class HttpError extends Error {
   constructor(
@@ -213,6 +237,77 @@ function authenticated(request: IncomingMessage): boolean {
   return equalSecret(request.headers['x-ugnas-token'], ACCESS_TOKEN)
 }
 
+/** inner 窗口的请求由 UGOS 网关鉴权（注入 Ugreen-User-* 头），不需要口令；浏览器直连才需要。 */
+function fromUgosGateway(request: IncomingMessage): boolean {
+  return Boolean(request.headers['ugreen-user-id'])
+}
+
+function needsPassword(request: IncomingMessage): boolean {
+  return Boolean(ACCESS_TOKEN) && !fromUgosGateway(request)
+}
+
+/** 同源校验：解析 Origin 的主机名与 Host 头比较（忽略协议与端口，兼容网关 Host 重写）。 */
+function isSameHost(origin: string, hostHeader: string | undefined): boolean {
+  if (!hostHeader) return false
+  try {
+    const originHost = new URL(origin).hostname
+    // Host 头可能形如 host:port，也可能被网关重写为裸主机名
+    const requestHost = hostHeader.split(':')[0]
+    return originHost === requestHost
+  } catch {
+    return false
+  }
+}
+
+/** 用户授权的可访问目录（allow_add_access_path）：软链放在应用安装目录 shared/ 下。 */
+const SHARED_DIR = process.env.UGAPP_SHARED_DIR || path.join(INSTALL_DIR, 'shared')
+
+function sharedEntries(): string[] {
+  try {
+    return fs
+      .readdirSync(SHARED_DIR)
+      .filter((name) => !name.startsWith('.'))
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+/** NAS 的局域网地址（IPv4，回环除外）：展示在设置页供浏览器输入。 */
+function lanAddresses(): string[] {
+  const results: string[] = []
+  for (const nics of Object.values(os.networkInterfaces())) {
+    for (const nic of nics ?? []) {
+      if (nic.family === 'IPv4' && !nic.internal) results.push(nic.address)
+    }
+  }
+  return results
+}
+
+/** UGOS 网关分配给本应用的对外 HTTP 端口（nginx server 监听端口）。 */
+function gatewayHttpPort(): number | null {
+  // 系统为 proxy_path 应用分配 10023/10024 风格的访问端口；端口由系统管理，应用从环境变量读不到时返回 null
+  const envPort = process.env.UGAPP_GATEWAY_HTTP_PORT
+  if (envPort && /^\d+$/.test(envPort)) return Number(envPort)
+  return null
+}
+
+/**
+ * 工作空间根目录：用户在设置里选定的已授权挂载目录（shared/ 下的软链），
+ * 未设置时用应用数据目录下的 library/。
+ */
+function workspaceRoot(): string | undefined {
+  const settings = readSettings(DATA_DIR)
+  if (!settings.workspaceRoot) return undefined
+  const root = settings.workspaceRoot
+  try {
+    // 目录必须存在且是目录，否则回退到默认位置
+    return fs.statSync(root).isDirectory() ? root : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function clientKey(request: IncomingMessage): string {
   return request.socket.remoteAddress || 'unknown'
 }
@@ -276,6 +371,8 @@ function main() {
   const core = createHandlers({
     home: HOME,
     dataDir: DATA_DIR,
+    // 工作空间根目录：用户可改选已授权挂载的目录（shared/ 下的软链），默认仍是 data/library
+    libraryRoot: workspaceRoot(),
     store,
     emit,
     window: () => null,
@@ -301,19 +398,51 @@ function main() {
     // 非 /api 请求直接返回前端静态资源
     if (!pathname.startsWith('/api/')) return sendStatic(response, pathname)
 
-    // 仅允许同源页面调用 API（防止 DNS rebinding / 跨站请求）
+    // 同源校验（防止跨站请求）：只比较主机名，不带协议与端口。
+    // UGOS 网关转发时 nginx 会把 Host 重写为 $host（不带端口），浏览器的 Origin 却带协议+端口，
+    // 全字符串比较会永远不等，导致登录 POST 被 403 拒绝（实测 'HTTP 403: Same-origin only'）。
     const origin = request.headers.origin
-    if (request.method === 'POST' && origin) {
-      const host = request.headers.host
-      if (host && origin !== `http://${host}` && origin !== `https://${host}`)
-        throw new HttpError(403, 'Same-origin only')
-    }
-    // 会话管理：tab 模式自行实现登录、会话保持、过期与接口鉴权
+    if (request.method === 'POST' && origin && !isSameHost(origin, request.headers.host))
+      throw new HttpError(403, 'Same-origin only')
+    // 会话管理：inner 窗口由 UGOS 网关注入用户信息（已登录），浏览器直连需要访问口令
     if (pathname === '/api/auth/session' && request.method === 'GET')
-      return sendJson(response, { required: Boolean(ACCESS_TOKEN), authenticated: authenticated(request) })
+      return sendJson(response, { required: needsPassword(request), authenticated: authenticated(request) })
+
+    // 前端「Web 浏览器访问」设置页的数据源：IP、端口、开关与授权的工作空间目录
+    if (pathname === '/api/ugnas/info' && request.method === 'GET') {
+      return sendJson(response, {
+        webEnabled: WEB_ENABLED,
+        webPort: WEB_PORT ?? null,
+        // UGOS 网关对外端口（10023 http / 10024 https 由系统分配，nginx 代理到本应用）
+        gatewayHttpPort: gatewayHttpPort(),
+        addresses: lanAddresses(),
+        sharedDir: SHARED_DIR,
+        sharedEntries: sharedEntries(),
+        workspaceRoot: core.workspace.root,
+        defaultWorkspaceRoot: path.join(DATA_DIR, LIBRARY_DIR),
+      })
+    }
+
+    // 切换工作空间目录：只能选已授权挂载的目录（shared/ 下的软链）或恢复默认
+    if (pathname === '/api/ugnas/workspace' && request.method === 'POST') {
+      const body = z.object({ root: z.string().trim().max(4096) }).parse(JSON.parse(await bodyOf(request, 8192)))
+      const next = body.root
+      if (!next) {
+        writeSettings(DATA_DIR, {})
+        return sendJson(response, { ok: true, restartRequired: true, root: path.join(DATA_DIR, LIBRARY_DIR) })
+      }
+      // 只允许 shared/ 下已授权的目录（软链），防止越权访问任意路径
+      const resolved = path.resolve(SHARED_DIR, next)
+      const realShared = fs.realpathSync(SHARED_DIR)
+      const realTarget = fs.realpathSync(resolved)
+      if (!realTarget.startsWith(realShared + path.sep)) throw new HttpError(400, 'Not an authorized folder')
+      if (!fs.statSync(realTarget).isDirectory()) throw new HttpError(400, 'Not a folder')
+      writeSettings(DATA_DIR, { workspaceRoot: realTarget })
+      return sendJson(response, { ok: true, restartRequired: true, root: realTarget })
+    }
 
     if (pathname === '/api/auth/login' && request.method === 'POST') {
-      if (!ACCESS_TOKEN) return sendJson(response, { ok: true, required: false })
+      if (!needsPassword(request)) return sendJson(response, { ok: true, required: false })
       if (tooManyLogins(request)) throw new HttpError(429, 'Too many attempts')
       const body = z.object({ password: z.string() }).parse(JSON.parse(await bodyOf(request, 4096)))
       if (!equalSecret(body.password, ACCESS_TOKEN)) {
@@ -335,7 +464,8 @@ function main() {
       return sendJson(response, { ok: true })
     }
 
-    if (!authenticated(request)) throw new HttpError(401, 'Unauthorized')
+    // inner 窗口（经网关，已注入 Ugreen-User-*）免口令；浏览器直连需已登录会话
+    if (!fromUgosGateway(request) && !authenticated(request)) throw new HttpError(401, 'Unauthorized')
 
     // UGOS 网关校验后可注入当前登录用户信息，便于后续做多用户隔离与审计
     if (request.headers['ugreen-user-id'])
@@ -397,6 +527,7 @@ function main() {
     for (const response of streams) response.end()
     streams.clear()
     server.close()
+    webServer?.close()
     electronApp.emit('will-quit')
     core.harness.stopAllTasks()
     store.close()
@@ -412,6 +543,18 @@ function main() {
     process.stdout.write(`[ugnas] NewBot listening on http://${HOST}:${LISTEN_PORT}\n`)
     process.stdout.write(`[ugnas] home=${HOME} data=${DATA_DIR} www=${WWW_DIR}\n`)
   })
+
+  // 浏览器直连入口（手机/局域网）：独立端口、0.0.0.0 监听，访问需要口令。
+  // inner 原生窗口走 UGOS 网关（127.0.0.1:LISTEN_PORT），由网关鉴权注入用户信息。
+  let webServer: http.Server | undefined
+  if (WEB_PORT) {
+    webServer = http.createServer((request, response) => {
+      handle(request, response).catch((error) => fail(response, error))
+    })
+    webServer.listen(WEB_PORT, '0.0.0.0', () => {
+      process.stdout.write(`[ugnas] web (browser direct) listening on http://0.0.0.0:${WEB_PORT}\n`)
+    })
+  }
 }
 
 main()

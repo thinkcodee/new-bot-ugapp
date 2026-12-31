@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { lazy, Suspense, type ComponentProps } from 'react'
 import { APP_NAME } from '../../shared/appIdentity'
 import { DevicesSettings } from '../devices/DevicesSettings'
 import { Dialog } from '../ui/Dialog'
@@ -19,6 +19,11 @@ import type { UpdateProps } from './UpdateCheck'
 import { UsageSettings } from './UsageSettings'
 import { strings } from '../../shared/strings'
 
+// UGOS 专属设置页只在 NAS 构建里存在，按需加载不拖慢桌面版
+const UgnasWebSettingsLazy = lazy(() =>
+  import('../ugnas/UgnasWebSettings').then((m) => ({ default: m.UgnasWebSettings })),
+)
+
 export type SettingsPage =
   | 'general'
   | 'model'
@@ -30,7 +35,11 @@ export type SettingsPage =
   | 'community'
   | 'hostedKey'
   | 'limits'
+  | 'ugnasWeb'
   | 'releases'
+
+// UGOS 原生应用构建（vite.ugnas.config.ts 设置 VITE_UGNAS）才有「Web 浏览器访问」设置页
+const IS_UGNAS = import.meta.env.VITE_UGNAS === 'true'
 
 const PAGES: { page: Exclude<SettingsPage, 'releases'>; label: string; icon: IconName; isDebugOnly?: boolean }[] = [
   { page: 'general', label: strings().settings.dialog.pages.general, icon: 'gear' },
@@ -38,6 +47,7 @@ const PAGES: { page: Exclude<SettingsPage, 'releases'>; label: string; icon: Ico
   { page: 'connectors', label: strings().settings.dialog.pages.connectors, icon: 'plug' },
   { page: 'devices', label: strings().settings.dialog.pages.devices, icon: 'phone' },
   { page: 'data', label: strings().settings.dialog.pages.data, icon: 'folder' },
+  { page: 'ugnasWeb', label: strings().ugnas.webSettings.title, icon: 'laptop' },
   { page: 'dismissed', label: strings().settings.dialog.pages.dismissed, icon: 'trash' },
   { page: 'usage', label: strings().settings.dialog.pages.usage, icon: 'chart' },
   { page: 'community', label: strings().settings.dialog.pages.community, icon: 'chat' },
@@ -80,7 +90,11 @@ export function SettingsDialog({
   onDelete,
   ...updateProps
 }: Props) {
-  const pages = PAGES.filter((entry) => !entry.isDebugOnly || preferences.isDebug)
+  const pages = PAGES.filter((entry) => {
+    // UGOS 专属页面只在 NAS 构建里出现
+    if (entry.page === 'ugnasWeb') return IS_UGNAS
+    return !entry.isDebugOnly || preferences.isDebug
+  })
   const hasUpdate = updateProps.update.kind === 'available' || updateProps.update.kind === 'installFailed'
 
   return (
@@ -143,6 +157,11 @@ export function SettingsDialog({
         )}
         {page === 'model' && <ModelSettings bridge={bridge} services={services} onServicesChange={onServicesChange} />}
         {page === 'connectors' && <ConnectorsSettings bridge={bridge} />}
+        {page === 'ugnasWeb' && IS_UGNAS && (
+          <Suspense fallback={null}>
+            <UgnasWebSettingsLazy bridge={bridge} />
+          </Suspense>
+        )}
         {page === 'devices' && <DevicesSettings bridge={bridge} live={devices} />}
         {page === 'data' && <DataSettings bridge={bridge} />}
         {page === 'dismissed' && <DismissedSettings dismissed={dismissed} onRestore={onRestore} onDelete={onDelete} />}

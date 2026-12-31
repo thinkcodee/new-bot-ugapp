@@ -21,13 +21,17 @@ async function environment(): Promise<ReactNode> {
     return <Migration />
   }
   if (import.meta.env.VITE_UGNAS === 'true') {
-    const { createUgnasBridge, ugnasSession } = await import('./ugnas/ugnasBridge')
+    const { createUgnasBridge, ugnasSession, ugnasEnvironment } = await import('./ugnas/ugnasBridge')
     show(browserLanguage())
-    // tab 模式无法使用 UGOS 桌面登录态，先完成应用自身的访问口令校验再建立事件流
-    const session = await ugnasSession()
-    if (session.required && !session.authenticated) {
-      const { UgnasLogin } = await import('./ugnas/UgnasLogin')
-      return <UgnasLogin onSuccess={() => location.reload()} />
+    // UGOS 原生窗口（inner）：网关已注入用户信息，免口令直接进入；
+    // 浏览器直连（手机/局域网 web 端口）：先完成访问口令校验再建立事件流。
+    const environment = await ugnasEnvironment()
+    if (environment === 'browser') {
+      const session = await ugnasSession()
+      if (session.required && !session.authenticated) {
+        const { UgnasLogin } = await import('./ugnas/UgnasLogin')
+        return <UgnasLogin onSuccess={() => location.reload()} />
+      }
     }
     const { bridge, connection, isPhone } = createUgnasBridge()
     const [language, saved, needsOnboarding] = await Promise.all([

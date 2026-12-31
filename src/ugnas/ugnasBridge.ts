@@ -4,6 +4,16 @@ import { REMOTE_API } from '../../shared/devices'
 import { encodeBytes, reasonOf, type ConnectionStore } from '../remote/remoteBridge'
 
 const UgnasSessionSchema = z.object({ required: z.boolean(), authenticated: z.boolean() })
+const UgnasInfoSchema = z.object({
+  webEnabled: z.boolean(),
+  webPort: z.number().nullable(),
+  gatewayHttpPort: z.number().nullable(),
+  addresses: z.array(z.string()),
+  sharedDir: z.string(),
+  sharedEntries: z.array(z.string()),
+  workspaceRoot: z.string(),
+  defaultWorkspaceRoot: z.string(),
+})
 const ErrorBody = z.object({ message: z.string().optional() })
 
 const RETRY_MS = 3_000
@@ -15,11 +25,51 @@ interface UgnasSession {
   authenticated: boolean
 }
 
+export type UgnasInfo = z.infer<typeof UgnasInfoSchema>
+
+/**
+ * 是否运行在 UGOS 桌面原生窗口（open_type: inner）。
+ * inner 窗口由系统加载，带 UGOS 注入的宿主标记；浏览器直连（web 端口）没有这些标记。
+ */
+export function inUgosWindow(): boolean {
+  if (typeof window === 'undefined') return false
+  // UGOS 桌面窗口注入的宿主标识（Electron webview 环境，user agent 带 UGOS/Desktop 标记）
+  const host = Reflect.get(window, '__ugos_host__')
+  return /UGOS|Ugreen/i.test(navigator.userAgent) || host === true
+}
+
+/** 应用运行环境：inner 原生窗口（网关鉴权免口令）或浏览器直连（需口令）。 */ export async function ugnasEnvironment(): Promise<
+  'ugos-window' | 'browser'
+> {
+  return inUgosWindow() ? 'ugos-window' : 'browser'
+}
+
 /** 查询是否需要访问口令以及当前浏览器是否已建立会话（Cookie 由浏览器自动携带）。 */
 export async function ugnasSession(): Promise<UgnasSession> {
   const response = await fetch(`${AUTH_API}/session`, { credentials: 'same-origin' })
   if (!response.ok) throw new Error(`UGOS session check failed: ${response.status}`)
   return UgnasSessionSchema.parse(await response.json())
+}
+
+/** Web 浏览器访问设置页数据：IP、端口、开关状态与授权的工作空间目录。 */
+export async function ugnasInfo(): Promise<UgnasInfo> {
+  const response = await fetch('/api/ugnas/info', { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(`UGOS info failed: ${response.status}`)
+  return UgnasInfoSchema.parse(await response.json())
+}
+
+const UgnasWorkspaceResult = z.object({ restartRequired: z.boolean(), root: z.string() })
+
+/** 切换工作空间目录（只能选已授权挂载的目录）；改动在应用重启后生效。 */
+export async function ugnasSetWorkspace(root: string): Promise<z.infer<typeof UgnasWorkspaceResult>> {
+  const response = await fetch('/api/ugnas/workspace', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ root }),
+  })
+  if (!response.ok) throw new Error(await reasonOf(response))
+  return UgnasWorkspaceResult.parse(await response.json())
 }
 
 /** 提交访问口令，成功后服务端设置 HttpOnly 会话 Cookie。 */
@@ -108,8 +158,6 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: Proxy 动态映射上游 AppBridge 的全部方法
   const bridge = proxied as unknown as AppBridge
 
-  const isPhone = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768
-
   return {
     bridge,
     connection: {
@@ -119,6 +167,16 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
         return () => watchers.delete(onChange)
       },
     },
-    isPhone,
+    isPhone: isPhoneLayout(),
   }
+}
+
+/**
+ * 是否手机端布局：优先看 UA（手机浏览器/UGOS 手机客户端），窄屏窗口也算。
+ * 实时计算，窗口缩放或横竖屏切换后立即生效。
+ */
+export function isPhoneLayout(): boolean {
+  if (typeof window === 'undefined') return false
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true
+  return window.innerWidth < 768
 }
