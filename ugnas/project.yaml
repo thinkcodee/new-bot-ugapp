@@ -2,7 +2,7 @@
 # 文档：https://developer.ugnas.com/cn/doc/tools/project-yaml
 spec_version: 2.1
 app_id: com.personal.thinkcodee.newbot
-version: 1.0.4
+version: 1.0.6
 support_arch:
   - amd64
   - arm64
@@ -11,9 +11,11 @@ product_series:
 supports:
   - app
   - pc
-# UGOS 应用沙箱默认只映射 /lib、/sys、/dev，不声明 SYSTEM.EXEC_SYSTEM_COMMAND 时 /bin/sh 不可用。
+# UGOS 应用沙箱默认只映射 /lib、/sys、/dev，不声明 SYSTEM.EXEC_SYSTEM_COMMAND 时 /bin/sh 不可用，
 # 因此必须直接启动随包附带的 ELF 二进制，不能经过 shell 脚本（否则 systemd 报 203/EXEC）。
-start_cmd: bin/node bin/server.mjs
+# 另外应用启动后工作目录会被设为安装目录下的 data 子目录，start_cmd 中的相对路径按工作目录解析，
+# 所以这里必须写绝对路径（/var/packages/{app_id} 是安装目录的软链接）。
+start_cmd: /var/packages/com.personal.thinkcodee.newbot/bin/node /var/packages/com.personal.thinkcodee.newbot/bin/server.mjs
 dynamic_port:
   - key: http
     protocol: tcp
@@ -58,14 +60,14 @@ i18n:
   en-US:
     name: NewBot
     description: A team of AI assistants running on your UGREEN NAS. Desktop and mobile ready.
-    author: Zhu Kunpeng (https://github.com/zhukunpenglinyutong/newbot)
-    official: https://github.com/thinkcodee/new-bot-ugapp
+    author: Zhu Kunpeng
+    official: https://github.com/zhukunpenglinyutong/newbot
     help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee
   zh-CN:
     name: NewBot
     description: 运行在绿联 NAS 上的 AI 助手团队，支持 PC 与手机端访问。
-    author: Zhu Kunpeng（https://github.com/zhukunpenglinyutong/newbot）
-    official: https://github.com/thinkcodee/new-bot-ugapp
+    author: Zhu Kunpeng
+    official: https://github.com/zhukunpenglinyutong/newbot
     help: https://github.com/thinkcodee/new-bot-ugapp/blob/main/ugnas/README.md
     publisher: thinkcodee

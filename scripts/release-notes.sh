@@ -20,6 +20,7 @@ if [ ! -f "$CHANGELOG" ]; then
 fi
 
 # 抽取 "## [version] - date" 到下一个 "## [" 之间的内容
+# 支持精确匹配（1.0.4.0003）与三段回退（1.0.4 -> 1.0.4.0000）
 SECTION="$(awk -v ver="$VERSION" '
   index($0, "## [" ver "]") == 1 { found = 1; next }
   found && index($0, "## [") == 1 { exit }
@@ -27,15 +28,33 @@ SECTION="$(awk -v ver="$VERSION" '
 ' "$CHANGELOG")"
 
 if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
+  # 回退到该三段版本号下的首个构建（如 1.0.4.0009 -> 1.0.4.0000）
+  THREE_PART="$(printf '%s' "$VERSION" | cut -d. -f1-3)"
+  SECTION="$(awk -v ver="${THREE_PART}.0000" '
+    index($0, "## [" ver "]") == 1 { found = 1; next }
+    found && index($0, "## [") == 1 { exit }
+    found { print }
+  ' "$CHANGELOG")"
+  if [ -n "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
+    VERSION="${THREE_PART}.0000"
+  fi
+fi
+
+if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
   echo "error: no changelog section found for version ${VERSION} in ${CHANGELOG}" >&2
   exit 1
 fi
 
 BUILD="${GITHUB_RUN_NUMBER:-}"
+THREE_PART="$(printf '%s' "$VERSION" | cut -d. -f1-3)"
 cat <<EOF
 ## 更新日志
 
 ${SECTION}
+
+## 版本号说明
+
+三段版本号跟随上游 NewBot（当前 \`${THREE_PART}\`），第 4 段为本地构建号；上游升级后本应用的三段版本号会自动跟随。
 
 ## 安装说明
 

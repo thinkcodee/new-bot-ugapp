@@ -75,6 +75,16 @@ GitHub Actions 工作流 [`.github/workflows/build-upk.yml`](./.github/workflows
 - 触发方式：推送 `main`、推送 `v*` 标签，或在 Actions 页面手动运行 `Build UGOS UPK (amd64 + arm64)`（可指定 build 号、勾选发布 Release）。
 - 构建内容：后端打包 + 前端构建 + 双架构 Node.js 24 运行时 + `ugcli check` / `ugcli pack` + 源码 `tar.gz` + 每个产物的 `.sha256` 与 `SHA256SUMS.txt`。
 - 推送 `v*` 标签时会把 `ugnas/project.yaml` 的 `version` 同步为标签版本号，并自动创建/更新 GitHub Release；每次运行同时上传 Actions Artifacts。
+- Release 说明由 [`CHANGELOG.md`](./CHANGELOG.md) 中对应版本的段落自动生成，无需手工维护发布文案。
+
+### 版本号规则
+
+安装包版本号为 `x.y.z.b` 四段（如 `1.0.4.0003`）：
+
+- **三段版本号 `x.y.z` 跟随上游 NewBot**（[zhukunpenglinyutong/newbot](https://github.com/zhukunpenglinyutong/newbot)）发布的版本号，上游升级后本应用自动跟随，便于同步。
+- **第 4 段 `b` 是本地构建号**：本仓库相对上游的改动（UGOS 移植、启动修复、打包脚本等）只递增构建号，不再单独提升三段版本号。
+
+同一上游版本下的多个本地修订会呈现为 `1.0.4.0001`、`1.0.4.0002`、`1.0.4.0003`；若本仓库已发布的版本号高于上游（例如上游尚未更新），则保持已发布的高版本号以确保设备端可以覆盖升级。
 
 本地 Debian 12 复现构建：
 

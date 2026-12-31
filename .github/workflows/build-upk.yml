@@ -67,11 +67,31 @@ jobs:
           node --version
           ugcli --version
 
+      - name: Resolve version from upstream NewBot
+        id: version
+        env:
+          BUILD: ${{ inputs.build || github.run_number }}
+        run: |
+          set -euo pipefail
+          # 版本号规则：三段版本号跟随上游 NewBot（zhukunpenglinyutong/newbot），
+          # 本仓库的本地改动只递增第 4 段构建号，如 1.0.4.0003。
+          # 若本仓库已发布的版本更高，则保持更高值以保证设备端可覆盖升级。
+          FULL_VER="$(./scripts/resolve-version.sh "${BUILD}")"
+          echo "full version: ${FULL_VER}"
+          grep '^version:' ugnas/project.yaml
+          echo "version=$(grep -m1 '^version:' ugnas/project.yaml | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "full_version=${FULL_VER}" >> "$GITHUB_OUTPUT"
+
       - name: Apply version from tag
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          # 标签形如 v1.0.4：只覆盖三段版本号，构建号仍由 --build 控制
           VER="${GITHUB_REF_NAME#v}"
-          sed -i -E "s/^version: .*/version: ${VER}/" ugnas/project.yaml
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            sed -i -E "s/^version: .*/version: ${VER}/" ugnas/project.yaml
+          else
+            echo "tag ${GITHUB_REF_NAME} is not x.y.z, keeping resolved version"
+          fi
           grep '^version:' ugnas/project.yaml
 
       - name: Build amd64 and arm64 UPK packages
@@ -79,6 +99,7 @@ jobs:
           BUILD: ${{ inputs.build || github.run_number }}
         run: |
           ./ugnas/scripts/build.sh
+          ls -lh ugnas/build_dir/pkgs/upk/
 
       - name: Package source and generate SHA-256 checksums
         id: collect
