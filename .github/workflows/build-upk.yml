@@ -34,6 +34,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: debian:12
+    defaults:
+      run:
+        shell: bash
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       NODE_VERSION: v24.24.0
