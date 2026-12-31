@@ -97,8 +97,12 @@ fi
 # 4) 写回 project.yaml
 sed -i -E "s/^version: .*/version: ${BASE}/" ugnas/project.yaml
 
-echo "upstream NewBot version : ${UPSTREAM_VER}"
-echo "last released version    : ${LAST_REL:-none}"
-echo "resolved version         : ${BASE}"
-echo "build number             : ${BUILD}"
+# 诊断信息输出到 stderr，stdout 只输出最终版本号，便于流水线捕获
+{
+  echo "upstream NewBot version : ${UPSTREAM_VER}"
+  echo "last released version    : ${LAST_REL:-none}"
+  echo "resolved version         : ${BASE}"
+  echo "build number             : ${BUILD}"
+} >&2
+
 printf '%s.%04d\n' "$BASE" "$BUILD"
