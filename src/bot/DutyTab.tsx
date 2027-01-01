@@ -6,6 +6,7 @@ import { cycleLabel, cycleProgress, daysLeft } from '../../shared/okrCycle'
 import { strings } from '../../shared/strings'
 import { ELAPSED_REFRESH_MS } from '../elapsedLabel'
 import { AskDialog } from '../island/AskDialog'
+import { decisionEntries } from '../chatHistories'
 import { useNavigation } from '../NavigationContext'
 import { Icon } from '../ui/Icon'
 import { useNow } from '../ui/useNow'
@@ -22,7 +23,9 @@ export function DutyTab() {
   const { duty } = thread.panel
   const [looking, setLooking] = useState<number>()
   const pending = !duty.version
-    ? pendingDecisions(thread.entries, Date.now()).find(({ ask }) => ask.kind === 'duty' && ask.offer.botId === bot.id)
+    ? pendingDecisions(decisionEntries(thread), Date.now()).find(
+        ({ ask }) => ask.kind === 'duty' && ask.offer.botId === bot.id,
+      )
     : undefined
   return (
     <>

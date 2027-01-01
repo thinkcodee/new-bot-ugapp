@@ -4,12 +4,14 @@ import type { Bot } from '../../shared/bot'
 import { type AppBridge, isUnfinished } from '../../shared/bridge'
 import type { MiniApp } from '../../shared/miniApp'
 import { plainText } from '../../shared/plainText'
+import { readableReply } from '../../shared/replyChartText'
 import type { SidebarState } from '../../shared/sidebar'
 import type { SkillUploadKind } from '../../shared/skill'
 import type { SendKey } from '../preferences'
 import { BotAvatar } from '../bot/BotAvatar'
 import { ProgressRow, TaskProgressRow } from './ProgressRow'
 import type { Thread } from '../harnessState'
+import { decisionEntries } from '../chatHistories'
 import { ViewingMiniApp } from '../miniApp/ViewingMiniApp'
 import { type MessageFocus, useNavigation } from '../NavigationContext'
 import { useChatCollaborations } from '../TasksContext'
@@ -29,7 +31,9 @@ import { Composer } from './Composer'
 import { MentionContext } from './MentionContext'
 import { MessageList } from './MessageList'
 import { SelectBar } from './SelectBar'
-import { type Selection, type SelectionEvent, selectableMessages, selectionOf } from './selection'
+import { useChatSelection } from './useChatSelection'
+import { useMentionNavigation } from './useMentionNavigation'
+import { useEarlierRows } from '../ui/useEarlierRows'
 import { ShareDialog } from './ShareDialog'
 import { type DraftChange, type Drafts, fillWith, recoverReply, switchDraft, useDraft } from './drafts'
 import type { StreamedReplies } from './streamedReplies'
@@ -40,6 +44,7 @@ interface Props {
   bot: Bot
   sidebar: SidebarState // its bots resolve [name](bot:id) mentions in replies; an @ in the message box offers them
   thread: Thread
+  onLoadEarlier?: (through?: number) => Promise<boolean>
   focus?: MessageFocus // jumped to from chat search: scroll to it, flash row, and highlight terms
   streamedReplies: StreamedReplies
   bubbleColor?: string // fills the user's bubbles; without one they are ink
@@ -57,16 +62,8 @@ interface Props {
   isPanelOpen: boolean
   onTogglePanel: () => void
   onIgnoreAsk: (seq: number, isIgnored: boolean) => Promise<boolean> // false: it failed, and the chat says why
-  onUploadSkill?: (kind: SkillUploadKind) => void // absent on a device: skills are uploaded on the computer
+  onUploadSkill: (kind: SkillUploadKind) => void
   header?: ReactNode
-}
-
-/** A mention clicked in `from`'s chat, scrolled to `scrollTop`, that opened `to`. */
-interface Jump {
-  from: string
-  to: string
-  scrollTop: number
-  pages: ReadonlyMap<number, number>
 }
 
 export function ChatView({
@@ -74,6 +71,7 @@ export function ChatView({
   sidebar,
   thread,
   focus,
+  onLoadEarlier,
   streamedReplies,
   bubbleColor,
   sendKey,
@@ -99,24 +97,11 @@ export function ChatView({
   const { openBot, openMessage, openTask } = useNavigation()
   const { receipts, pending } = useChatCollaborations(bot.id)
   const [isDraggingFiles, setIsDraggingFiles] = useState(false)
-  const [jumps, setJumps] = useState<Jump[]>([]) // the mention clicks that led to this chat, latest last
-  const [returnTo, setReturnTo] = useState<Jump>()
-  const [selection, setSelection] = useState<Selection | null>(null)
   const [deleting, setDeleting] = useState<number[] | null>(null) // asking before these messages are deleted
   const [isSharing, setIsSharing] = useState(false)
   const [shownBotId, setShownBotId] = useState(bot.id)
-  if (shownBotId !== bot.id) {
-    setShownBotId(bot.id)
-    if (returnTo && returnTo.from !== bot.id) setReturnTo(undefined)
-    if (jumps.at(-1)?.to !== bot.id) setJumps([]) // opened from the sidebar, a notice, the island: no way back
-    setSelection(null)
-    setDeleting(null) // its seqs belong to the chat that was open
-    setIsSharing(false)
-  }
-  const back = jumps.at(-1)
-  const backBot = back && sidebar.bots.find((candidate) => candidate.id === back.from)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const pages = useRef<ReadonlyMap<number, number>>(new Map())
+  const mentions = useMentionNavigation(bot.id, sidebar.bots, thread, openBot)
+  const { scrollRef, backBot, returnSeq } = mentions
   const inputRef = useRef<HTMLDivElement>(null)
   const now = useNow(ELAPSED_REFRESH_MS)
   const { messages, carded, history } = useChatMessages(thread, bot, sidebar.bots, now)
@@ -126,21 +111,32 @@ export function ChatView({
   const suggestions = last?.kind === 'bot' ? last.suggestions : undefined
   // the ones it started from here show on their cards; the rest: a routine's, and ones other bots asked for
   const running = thread.panel.tasks.filter((task) => isUnfinished(task) && !carded.has(task.id))
-  const isSelecting = selection !== null
-  const selectable = useMemo(() => (isSelecting ? selectableMessages(messages) : []), [isSelecting, messages])
-  const picked = useMemo(
-    () => (selection ? selectable.filter((message) => selection.seqs.has(message.seq)) : []),
-    [selection, selectable],
+  const before = thread.hasHistory ? thread.beforeSeq : undefined
+  const loadEarlier = before === undefined ? undefined : onLoadEarlier
+  const loadAll = loadEarlier && (() => loadEarlier(0))
+  const { selection, picked, isAll, isReading, selectAll, dispatchSelection } = useChatSelection(
+    messages,
+    thread.hasHistory,
+    loadAll,
   )
   const pickedSeqs = () => picked.map((message) => message.seq)
-  const dispatchSelection = (event: SelectionEvent) =>
-    setSelection((current) => selectionOf(current, event, selectable))
+  if (shownBotId !== bot.id) {
+    setShownBotId(bot.id)
+    mentions.onBotChange()
+    dispatchSelection({ kind: 'end' })
+    setDeleting(null) // its seqs belong to the chat that was open
+    setIsSharing(false)
+  }
   const addFiles = (added: File[]) => editDraft(({ files }) => ({ files: [...files, ...added] }))
-  const scroll = useStickToBottom(scrollRef, bot.id, thread.hasHistory)
+  const isRestoring = before !== undefined && returnSeq !== undefined && returnSeq < before
+  const scroll = useStickToBottom(scrollRef, bot.id, thread.hasHistory && !isRestoring, before)
+  const readPage = !focus && isRestoring ? () => loadEarlier?.() : loadEarlier
+  useEarlierRows(scrollRef, bot.id, before, focus?.seq ?? returnSeq, readPage, focus?.nonce ?? before)
   const decisions = useDecisions({
     botId: bot.id,
-    entries: thread.entries,
+    entries: useMemo(() => decisionEntries(thread), [thread]),
     answering: thread.answering,
+    answerDraft: (decision) => ({ ...drafts.answer(bot.id, decision), sendKey }),
     onReply: (text, quoteSeq) => {
       if (!onSend(text, [], quoteSeq)) return false
       scroll.stick()
@@ -152,7 +148,10 @@ export function ChatView({
   const send = (text: string) => {
     const { quote, files } = draft
     const restore =
-      quote && (!thread.hasHistory || thread.entries.findLast((entry) => entry.seq === quote.seq)?.kind === 'tool')
+      quote &&
+      (!thread.hasHistory ||
+        (before !== undefined && quote.seq < before) ||
+        thread.entries.findLast((entry) => entry.seq === quote.seq)?.kind === 'tool')
         ? () => editDraft(recoverReply({ text, files, quote }))
         : undefined
     if (!onSend(text, files, quote?.seq ?? null, restore)) return false
@@ -161,39 +160,18 @@ export function ChatView({
     return true
   }
 
-  const jumpTo = (botId: string) => {
-    if (botId !== bot.id)
-      setJumps([
-        ...jumps,
-        {
-          from: bot.id,
-          to: botId,
-          scrollTop: scrollRef.current?.scrollTop ?? 0,
-          pages: pages.current,
-        },
-      ])
-    openBot(botId)
-  }
-
-  const goBack = (jump: Jump) => {
-    setJumps(jumps.slice(0, -1))
-    setReturnTo(jump)
-    scroll.startNextAt(jump.scrollTop)
-    openBot(jump.from)
-  }
-
   const startQuote = (seq: number, text: string) => {
     editDraft(() => ({ quote: { seq, text } }))
     inputRef.current?.focus()
   }
 
-  const selectAll = thread.hasHistory ? () => dispatchSelection({ kind: 'all' }) : undefined
   useKeyDown(selection !== null && deleting === null && !isSharing, (event) => {
     if (event.key === 'Escape' && !event.isComposing) return dispatchSelection({ kind: 'end' })
     if ((event.metaKey || event.ctrlKey) && event.key === 'a') {
       event.preventDefault()
       return selectAll?.()
     }
+    if (isReading) return
     if ((event.key === 'Delete' || event.key === 'Backspace') && picked.length > 0) setDeleting(pickedSeqs())
   })
 
@@ -240,7 +218,7 @@ export function ChatView({
           {/* the island opens over the messages instead of pushing them down, so its slot keeps the compact height */}
           <div className="pointer-events-none sticky top-3 z-[2] mt-3 flex h-[30px] items-start justify-center">
             <div className="relative">
-              {back && backBot && <BackButton bot={backBot} onClick={() => goBack(back)} />}
+              {backBot && <BackButton bot={backBot} onClick={() => mentions.goBack(scroll.startNextAt)} />}
               {island(decisions)}
             </div>
           </div>
@@ -248,7 +226,7 @@ export function ChatView({
             value={{
               chatBotId: bot.id,
               bots: sidebar.bots,
-              open: jumpTo,
+              open: mentions.jumpTo,
               flows: thread.panel.flows,
               miniApps: thread.panel.miniApps,
               thumbUrl,
@@ -261,9 +239,11 @@ export function ChatView({
             <MessageList
               key={bot.id}
               scrollRef={scrollRef}
-              snapshot={pages}
-              initialPages={returnTo?.pages}
+              snapshot={mentions.pages}
+              initialPages={mentions.initialPages}
               hasHistory={thread.hasHistory}
+              before={before}
+              onLoadEarlier={loadEarlier}
               messages={messages}
               receipts={receipts}
               botId={bot.id}
@@ -305,12 +285,21 @@ export function ChatView({
         </div>
       </div>
 
+      {thread.historyError && (
+        <p role="alert" className="mx-6 mb-2 text-sm text-danger">
+          {strings().chat.messages.error(thread.historyError)}
+        </p>
+      )}
       {!selection && pending.length > 0 && (
         <button
           type="button"
           onClick={() => {
-            const { sourceSeq } = pending[0]
-            if (messages.some((message) => message.kind === 'user' && message.seq === sourceSeq))
+            const { sourceSeq, isSourceDeleted } = pending[0]
+            if (isSourceDeleted) return openTask(null)
+            if (
+              (before !== undefined && sourceSeq < before) ||
+              messages.some((message) => message.kind === 'user' && message.seq === sourceSeq)
+            )
               return openMessage(bot.id, sourceSeq)
             openTask(null)
           }}
@@ -345,11 +334,14 @@ export function ChatView({
       {selection ? (
         <SelectBar
           count={picked.length}
-          isAll={thread.hasHistory && picked.length === selectable.length}
+          isAll={isAll}
+          isReading={isReading}
           copyText={() =>
             picked
               .map((message) =>
-                words.copiedLine(message.kind === 'bot' ? bot.name : words.me, message.text || words.attachment),
+                message.kind === 'bot'
+                  ? words.copiedLine(bot.name, readableReply(message.text))
+                  : words.copiedLine(words.me, message.text || words.attachment),
               )
               .join('\n\n')
           }
@@ -363,6 +355,7 @@ export function ChatView({
           key={`${bot.id}:${draft.fills}`}
           initialDraft={draft.text}
           history={thread.hasHistory ? history : []}
+          onLoadHistory={loadAll}
           placeholder={placeholderOf(draft.quote !== null, isAsleep, bot.name)}
           quote={draft.quote ? plainText(draft.quote.text) : undefined}
           viewing={viewing && <ViewingMiniApp app={viewing} />}
@@ -437,7 +430,7 @@ function placeholderOf(isQuoting: boolean, isAsleep: boolean, name: string): str
   return isAsleep ? words.wakePlaceholder : words.messagePlaceholder(name)
 }
 
-function composerMenu(hasDuty: boolean, fill: (text: string) => void, onUploadSkill?: (kind: SkillUploadKind) => void) {
+function composerMenu(hasDuty: boolean, fill: (text: string) => void, onUploadSkill: (kind: SkillUploadKind) => void) {
   const words = strings().chat.composer
   const duty = strings().bot.duty
   const upload = strings().skills.upload
@@ -445,7 +438,6 @@ function composerMenu(hasDuty: boolean, fill: (text: string) => void, onUploadSk
     { label: words.planDuty, icon: 'target', onSelect: () => fill(hasDuty ? duty.adjustStarter : duty.planStarter) },
     { label: words.saveFlow, icon: 'flow', onSelect: () => fill(words.saveFlowStarter) },
   ]
-  if (!onUploadSkill) return entries
   const kinds: MenuEntry[] = [
     { label: upload.folder, icon: 'folder', onSelect: () => onUploadSkill('folder') },
     { label: upload.archive, icon: 'file', detail: upload.archiveTypes, onSelect: () => onUploadSkill('archive') },

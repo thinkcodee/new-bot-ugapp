@@ -36,6 +36,12 @@ const openChiefPanel = async ({ isDebug = true } = {}) => {
   return { user, bridge, panel: screen.getByRole('complementary', { name: 'Bot 详情' }) }
 }
 
+it('opens Activity when the saved panel tab is unknown', async () => {
+  localStorage.setItem('app:panelTab', JSON.stringify('unknown'))
+  const { panel } = await openChiefPanel()
+  expect(within(panel).getByRole('button', { name: '近况', pressed: true })).toBeInTheDocument()
+})
+
 it('keeps Activity about tasks and puts prompt and model controls together before the library', async () => {
   const { user, panel } = await openChiefPanel()
   const tabs = within(panel).getByRole('group', { name: '面板内容' })

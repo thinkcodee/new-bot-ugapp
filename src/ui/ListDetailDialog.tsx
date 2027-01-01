@@ -45,7 +45,7 @@ export function ListDetailDialog({
     <Dialog
       labelledBy={list ? 'list-detail-title' : 'list-detail-heading'}
       onClose={onClose}
-      sheet={isSheet ? 'front' : undefined}
+      isSheet={isSheet}
       className="flex h-[min(760px,90vh)] w-[min(1100px,94vw)] has-[nav[hidden]]:w-[min(760px,94vw)] overflow-hidden rounded-2xl bg-surface max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:h-[88dvh] max-sm:max-h-none max-sm:w-full max-sm:max-w-none max-sm:flex-col max-sm:rounded-b-none max-sm:bg-canvas"
     >
       <nav

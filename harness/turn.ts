@@ -18,6 +18,7 @@ import { describeError } from './describeError'
 import type { RunModel } from './runModel'
 import type { Store } from './store'
 import { sessionHeaders } from './sessionHeaders'
+import { taskReceipts } from './taskReceipts'
 import { endTrace, startTrace, type TraceStart, traceWith } from './trace'
 import { usageOf } from './usage'
 
@@ -30,6 +31,8 @@ interface TurnOptions {
   system: string
   messages: ModelMessage[]
   tools: ToolSet
+  inputs?: Entry[]
+  mobileChatReply?: (text: string, delta?: string) => string
   steering?: Experimental_Steering
   requiredAsk?: {
     reminder: string
@@ -59,15 +62,21 @@ interface Paragraph {
  * `closing` is the last paragraph written after the last tool result, which a task hands back as its conclusion.
  * `finishReason` is 'tool-calls' when the step limit cut it off mid-work, undefined when it was aborted.
  */
-export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragraph; finishReason?: FinishReason }> {
+export async function runTurn(
+  options: TurnOptions,
+): Promise<{ closing?: Paragraph; finishReason?: FinishReason; canReviewTask?: boolean }> {
   const { store, transcriptId, onStreaming = () => {}, onEntry = () => {}, onActivity = () => {} } = options
+  const receipts =
+    transcriptId === options.botId && !options.mobileChatReply && !options.requiredAsk
+      ? taskReceipts(options.botId, store, options.inputs)
+      : undefined
   let closing: Paragraph | undefined
   let finishReason: FinishReason | undefined
   let streamed = ''
   let requestId: string | undefined
   const hasBot = () => Boolean(store.get().bots[options.botId])
   const flush = () => {
-    const text = streamed.trim()
+    const text = (receipts?.checked(streamed) ?? options.mobileChatReply?.(streamed) ?? streamed).trim()
     streamed = ''
     onStreaming('')
     if (!text || !hasBot()) return
@@ -77,6 +86,7 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
       kind: 'bot',
       text,
       model,
+      ...(options.mobileChatReply && { isMobileChat: true as const }),
       ...(fallbackFrom ? { fallbackFrom } : {}),
       ...(requestId ? { requestId } : {}),
     })
@@ -86,7 +96,9 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
   const recordTool = (name: string, input: unknown, output: unknown) => {
     closing = undefined
     if (!hasBot()) return
-    onEntry(store.append(transcriptId, { kind: 'tool', name, input, output }))
+    const entry = store.append(transcriptId, { kind: 'tool', name, input, output })
+    receipts?.record(entry)
+    onEntry(entry)
   }
   let trace = startTrace(transcriptId, options.maxSteps, options.trace, Date.now())
   let failure: string | null = null
@@ -149,8 +161,8 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
         case 'text-delta':
           if (options.requiredAsk) break
           if (!streamed) onActivity({ kind: 'typing' })
-          streamed += part.text
-          onStreaming(streamed)
+          streamed = options.mobileChatReply?.(streamed, part.text) ?? streamed + part.text
+          if (!receipts || receipts.preview(streamed, part.text)) onStreaming(streamed)
           break
         case 'text-end':
           flush()
@@ -159,18 +171,22 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
           onActivity({ kind: 'thinking' })
           break
         case 'tool-input-start':
+          receipts?.call(part.toolName, part.id)
           onActivity({ kind: 'tool', tool: part.toolName })
           break
         case 'tool-call':
+          receipts?.call(part.toolName, part.toolCallId)
           toolCallsUnderWay.add(part.toolCallId)
           onActivity({ kind: 'tool', tool: part.toolName })
           break
         case 'tool-result':
+          receipts?.settled(part.toolCallId)
           recordTool(part.toolName, part.input, part.output)
           toolCallsUnderWay.delete(part.toolCallId)
           haltIfIdle()
           break
         case 'tool-error':
+          receipts?.settled(part.toolCallId)
           recordTool(part.toolName, part.input, { error: String(part.error) })
           toolCallsUnderWay.delete(part.toolCallId)
           haltIfIdle()
@@ -201,12 +217,15 @@ export async function runTurn(options: TurnOptions): Promise<{ closing?: Paragra
     if (options.requiredAsk && !hasAsk && !halt.signal.aborted) throw new Error(options.requiredAsk.missing)
     const receipt = options.requiredAsk?.receipt?.()
     if (receipt && hasAsk && hasBot()) onEntry(store.append(transcriptId, { kind: 'bot', text: receipt }))
-    return { closing, finishReason }
+    const canReviewTask = finishReason === 'stop' && !halt.signal.aborted && receipts?.canReview()
+    return { closing, finishReason, ...(canReviewTask && { canReviewTask }) }
   } catch (error) {
     failure = describeError(error).message
     throw error
   } finally {
     flush() // keep whatever was streamed before a failure
+    const notice = hasBot() && receipts?.notice()
+    if (notice) onEntry(store.append(transcriptId, { kind: 'bot', text: notice }))
     options.onTrace(endTrace(trace, Date.now(), failure))
   }
 }

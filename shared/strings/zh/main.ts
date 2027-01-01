@@ -16,8 +16,8 @@ export const main = {
     stillRunning: (name: string) => `${name} 仍在运行`,
     quitPrevious: (name: string) => `请等旧版的任务结束，按 ⌘Q 退出 ${name}，再从「应用程序」打开 ${APP_NAME}。`,
     cleanup: (name: string) => `要将旧版 ${name} 移到废纸篓吗？`,
-    cleanupDetail: (file: string) =>
-      `只会移动旧应用，聊天、设置和备份都会保留。\n\n${file}\n\n如果 Dock 里固定了旧图标，请将它移除，再右键点 ${APP_NAME}，选择「选项」里的「在 Dock 中保留」。`,
+    cleanupDetail: (previous: string, current: string) =>
+      `移到废纸篓的旧版\n${previous}\n\n保留的当前版本\n${current}\n\n聊天、设置和备份都会保留。如果 Dock 里固定了旧图标，请将它移除，再右键点当前应用，选择「选项」里的「在 Dock 中保留」。`,
     keep: '保留旧版',
     trash: '移到废纸篓',
     cleanupFailed: '未能将旧版移到废纸篓',
@@ -88,29 +88,13 @@ export const main = {
     importPick: '选择要导入的备份文件夹',
     importPickButton: '导入',
     importDetail: (dataDir: string) =>
-      `导入会替换当前的全部数据。当前数据会改名保留在 ${dataDir} 旁边，名字带 before-import。`,
+      `导入会替换当前的全部数据。原数据会改名保留在 ${dataDir} 旁边，名字带 before-import。已配对的手机将失去访问权限，需要重新配对。`,
     importConfirm: '用这份备份替换当前数据并重启？',
     importButton: '导入并重启',
     importFailed: '没能导入数据，应用会重新打开',
   },
-  lan: {
-    ownAddressOnly: '只接受这台电脑的局域网地址',
-    sameOriginOnly: '不接受别的网页发来的请求',
-    badDeviceName: '设备名称不对',
-    notPaired: '这台设备还没连上电脑',
-    desktopOnly: '这件事只能在电脑上做',
-    noSuchPath: '没有这个地址',
-    portInUse: (port: number) => `端口 ${port} 被别的程序占用了`,
-    cannotStart: (reason: string) => `开不了局域网访问：${reason}`,
-    tooLarge: '一次发的东西太大了',
-  },
-  pairing: {
-    expired: '这个连接请求已经过期了',
-    wrongCode: '配对码不对，照手机上显示的再输一遍',
-  },
   library: {
     cannotOpen: (name: string, reason: string) => `打不开 ${name}：${reason}`,
-    desktopOnly: '这个文件只能在电脑上打开',
     missing: '资料库里没有这个文件',
   },
   chatImage: {

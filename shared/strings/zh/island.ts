@@ -76,6 +76,8 @@ export const island = {
     decide: '等你决策',
   },
   asks: {
+    answer: '写下你的回答…',
+    sendAnswer: '发送回答',
     waiting: (count: number) => `${count} 件等你决定`,
     previous: '上一件',
     next: '下一件',

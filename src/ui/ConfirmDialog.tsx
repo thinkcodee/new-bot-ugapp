@@ -16,7 +16,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onClose }:
       <h2 id="confirm-title" className="text-lg font-semibold">
         {title}
       </h2>
-      <p className="mt-2 text-md leading-relaxed text-soft">{body}</p>
+      <p className="mt-2 text-md leading-relaxed wrap-anywhere text-soft">{body}</p>
       <div className="mt-5 flex justify-end gap-2">
         <button autoFocus onClick={onClose} className="h-9 rounded-full bg-bubble px-4 text-md">
           {strings().ui.cancel}

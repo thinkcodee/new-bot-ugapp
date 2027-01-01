@@ -14,7 +14,8 @@ import { createShutdown } from './shutdown'
 import { createHandlers, type Handler } from './handlers'
 import { configureProfile, loadPage, startup, warnIfPreviousRunning } from './startup'
 import { offerPreviousCleanup } from './upgradePrompt'
-import { createLanAccess, type LanAccess } from './lanAccess'
+import { createMobileAccess } from './mobileAccess'
+import { lanAddresses } from './lanAddresses'
 import { imageResponse, miniAppResponse, pdfResponse } from './libraryResponses'
 
 const FOLLOW_UP_TICK_MS = 30_000
@@ -33,13 +34,11 @@ else void warnIfPreviousRunning().finally(() => app.exit(0))
 
 let win: BrowserWindow | null = null
 let tray: Tray | null = null // an unreferenced Tray is garbage-collected and its icon disappears
-let lan: LanAccess | null = null // set once the handlers it serves to devices exist
 let isQuitting = false
 let releaseHome: (() => void) | null = null
 
 const emit = (event: HarnessEvent) => {
   win?.webContents.send('app:event', event)
-  lan?.broadcast(event)
 }
 
 function restart() {
@@ -57,17 +56,18 @@ function registerIpc(home: string, dataDir: string, store: Store, previousLibrar
     tray?.setContextMenu(trayMenu())
   }
   const core = createHandlers({ home, dataDir, previousLibrary, store, emit, window: () => win, onLanguageChange })
-  const access = createLanAccess({
+  const mobile = createMobileAccess({
     home,
-    handlers: core.handlers,
-    store,
-    workspace: core.workspace,
-    limits: core.limits,
-    emit,
-    devUrl: DEV_URL,
+    port: 4318,
+    session: core.harness.mobile,
+    recipient: core.mobileRecipient,
+    host: () => lanAddresses().find((address) => /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(address)),
+    bots: () => store.sidebar()?.bots.map(({ id, name }) => ({ id, name })) ?? [],
+    changed: (view) => win?.webContents.send('mobile:changed', view),
   })
+  if (process.platform === 'darwin') ipcMain.on('mobile:watch', mobile.reportIfEnabled)
   const shutdown = createShutdown({
-    closeAccess: access.close,
+    closeAccess: mobile.close,
     stopBackup: (): Promise<void> | undefined => backups.stop(),
     stopTasks: core.harness.stopAllTasks,
     restart,
@@ -77,7 +77,21 @@ function registerIpc(home: string, dataDir: string, store: Store, previousLibrar
   backups.start()
   const handlers: Record<string, Handler> = {
     ...core.handlers,
-    ...access.handlers,
+    ...(process.platform === 'darwin'
+      ? {
+          mobileRead: mobile.view,
+          mobileEnable: mobile.setEnabled,
+          mobileInvite: mobile.invite,
+          mobileInviteRemote: mobile.inviteRemote,
+          mobileGrantRemotePermissions: mobile.grantRemotePermissions,
+          mobileGrantExecution: mobile.grantExecution,
+          mobileRemoteEnabled: mobile.setRemoteEnabled,
+          mobileCancel: mobile.cancel,
+          mobileAnswer: mobile.answer,
+          mobileRestrict: mobile.restrict,
+          mobileRevoke: mobile.revoke,
+        }
+      : {}),
     ...createDataDirHandlers(data),
     ...backups.handlers,
   }
@@ -90,9 +104,7 @@ function registerIpc(home: string, dataDir: string, store: Store, previousLibrar
   checkFollowUps()
   const followUpTimer = setInterval(checkFollowUps, FOLLOW_UP_TICK_MS)
   app.once('will-quit', () => clearInterval(followUpTimer))
-  lan = access
   app.on('will-quit', shutdown.onQuit)
-  void access.start()
 }
 
 function serveAttachments(workspace: Workspace) {
@@ -150,9 +162,15 @@ function buildMenu(dataDir: string) {
   )
 }
 
-// a name ending in Template makes macOS tint it for a light or dark menu bar; electron-builder.yml packs build/tray*
+// Windows uses tray-win.png, Linux uses tray.png, and macOS tints trayTemplate.png to match the menu bar.
 function createTray() {
-  tray = new Tray(path.join(__dirname, '../build', process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png'))
+  tray = new Tray(
+    path.join(
+      __dirname,
+      '../build',
+      process.platform === 'darwin' ? 'trayTemplate.png' : process.platform === 'win32' ? 'tray-win.png' : 'tray.png',
+    ),
+  )
   tray.setToolTip(APP_NAME)
   tray.setContextMenu(trayMenu())
   tray.on('click', showWindow)

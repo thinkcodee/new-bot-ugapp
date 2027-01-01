@@ -37,3 +37,30 @@ it('skips file enumeration for chat while leaving the default panel complete', (
     fs.rmSync(home, { recursive: true, force: true })
   }
 })
+
+it('limits desktop history to the previous page and rejects invalid cursors and bot ids', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'history-page-'))
+  const dataDir = path.join(home, 'data')
+  const store = createStore(path.join(dataDir, 'app.db'))
+  try {
+    const { handlers } = createHandlers({
+      home,
+      dataDir,
+      store,
+      emit: () => {},
+      window: () => null,
+      onLanguageChange: () => {},
+    })
+    for (let index = 0; index < 70; index++) store.append('chief', { kind: 'bot', text: String(index) })
+    const reads = vi.spyOn(store, 'history')
+    const page = handlers.historyPage('chief')
+    expect(page.entries).toHaveLength(64)
+    expect(handlers.historyPage('chief', page.prior?.beforeSeq).entries).toHaveLength(6)
+    expect(reads).not.toHaveBeenCalled()
+    for (const invalid of [0, -1, 1.5, '7', null]) expect(() => handlers.historyPage('chief', invalid)).toThrow()
+    expect(() => handlers.historyPage('../chief')).toThrow()
+  } finally {
+    store.close()
+    fs.rmSync(home, { recursive: true, force: true })
+  }
+})

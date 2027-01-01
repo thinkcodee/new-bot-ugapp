@@ -8,6 +8,7 @@ import { imageType } from '../../shared/attachment'
 import type { Bot } from '../../shared/bot'
 import { highlightTokensFor } from '../../shared/chatSearch'
 import type { Flow } from '../../shared/flow'
+import { parseReplyChart } from '../../shared/replyChart'
 import type { MiniApp } from '../../shared/miniApp'
 import { BotAvatar } from '../bot/BotAvatar'
 import { MiniAppTile } from '../miniApp/MiniAppTile'
@@ -15,6 +16,7 @@ import { useNavigation } from '../NavigationContext'
 import { ContextMenu } from '../ui/ContextMenu'
 import { Icon } from '../ui/Icon'
 import { HighlightText } from '../ui/HighlightText'
+import { ReplyFigure } from './ReplyFigure'
 import { ReplyImage } from './ReplyImage'
 import { useMentions } from './MentionContext'
 import { remarkNumberedList } from './remarkNumberedList'
@@ -54,6 +56,11 @@ export const Markdown = memo(function Markdown({
     }
     return {
       ...COMPONENTS,
+      figure: ({ node, children }) => (
+        <ChartBlock node={node} tokens={tokens}>
+          {children}
+        </ChartBlock>
+      ),
       code: ({ children, ...props }: ComponentProps<'code'>) => (
         <code {...props}>
           {typeof children === 'string' ? <HighlightText text={children} tokens={tokens} /> : children}
@@ -86,9 +93,17 @@ const urlTransform = (url: string) =>
   WINDOWS_PATH.test(url) || MENTION_SCHEMES.some((scheme) => url.startsWith(scheme)) ? url : defaultUrlTransform(url)
 
 const COMPONENTS: Components = {
+  figure: ChartBlock,
   table: MarkdownTable,
   img: Image,
   a: Link,
+}
+
+function ChartBlock({ node, children, tokens }: ExtraProps & { children?: ReactNode; tokens?: readonly string[] }) {
+  const source = node?.properties.chartSource
+  const chart = useMemo(() => (typeof source === 'string' ? parseReplyChart(source) : undefined), [source])
+  if (!chart || typeof source !== 'string') return <div className="reply-prose">{children}</div>
+  return <ReplyFigure key={source} chart={chart} tokens={tokens} />
 }
 
 const MarkdownBlocks = memo(function MarkdownBlocks({
@@ -115,6 +130,18 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
 const TABLE_CONTENTS: Components = { ...COMPONENTS, table: ({ children }) => <>{children}</> }
 const STREAM_COMPONENTS: Components = {
   ...COMPONENTS,
+  figure: ({ node, children }) =>
+    node?.properties.chartSource !== undefined ? (
+      <ChartBlock node={node}>{children}</ChartBlock>
+    ) : (
+      <div
+        role="status"
+        className="flex max-w-full items-center gap-2 rounded-2xl bg-surface px-4 py-3 text-md text-soft shadow-ring"
+      >
+        <Icon name="chart" size={16} />
+        {strings().chat.chart.drawing}
+      </div>
+    ),
   table: ({ node, children }) => {
     const source = node?.properties.tableSource
     return (

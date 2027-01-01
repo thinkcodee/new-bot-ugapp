@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigation } from '../NavigationContext'
-import { inSidebarOrder } from '../sidebarView'
+import { inSidebarOrder } from '../../shared/sidebarView'
 import { usePersistentState } from '../ui/usePersistentState'
 import { useSearchRequest } from '../ui/useSearchRequest'
 import { addRecentSearch, RecentSearches, removeRecentSearch } from './recentSearches'

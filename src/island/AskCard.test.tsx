@@ -1,5 +1,5 @@
-import { act, cleanup, screen, within } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { renderDemoApp } from '../demo/renderDemoApp'
 
 afterEach(() => {
@@ -8,6 +8,7 @@ afterEach(() => {
 })
 
 const QUESTION = /^第三天下午要不要订岚山小火车/
+const answerBox = () => screen.getByRole('textbox', { name: '写下你的回答…' })
 
 /** The travel bot's chat, where one question waits; tail: the resting island's button naming it, not its line in the chat. */
 async function openTravelChat() {
@@ -35,6 +36,72 @@ it('answers a question with one click on the island, sent as a reply quoting it'
   expect(await within(messages).findByText('你选了「订下午 2 点那班」')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '先不订' })).not.toBeInTheDocument()
   expect(tail()).toBeNull()
+})
+
+it('sends an original answer quoting the question without disturbing the chat draft', async () => {
+  const { user, messages, tail } = await openTravelChat()
+  const chat = screen.getByRole('textbox', { name: /说点什么/ })
+  await user.type(chat, '明天的行程')
+  await user.click(tail() ?? document.body)
+  await user.type(answerBox(), '  改坐游船  {enter}')
+  expect(await within(messages).findByText('你没选，直接回了')).toBeInTheDocument()
+  expect(within(messages).getByText('改坐游船')).toBeInTheDocument()
+  expect(within(messages).getByText(QUESTION)).toBeInTheDocument()
+  expect(chat).toHaveTextContent('明天的行程')
+  expect(tail()).toBeNull()
+})
+
+it('keeps the answer on the card through blank submits, IME confirmation and line breaks', async () => {
+  const { user, tail } = await openTravelChat()
+  await user.click(tail() ?? document.body)
+  await user.type(answerBox(), '  {enter}')
+  expect(screen.getByRole('button', { name: '发送回答' })).toBeDisabled()
+  await user.type(answerBox(), '周五')
+  fireEvent.keyDown(answerBox(), { key: 'Enter', isComposing: true })
+  await user.keyboard('{Shift>}{enter}{/Shift}下午再决定')
+  expect(answerBox()).toHaveValue('  周五\n下午再决定')
+})
+
+it('uses the configured send shortcut and keeps plain Enter for a newline', async () => {
+  localStorage.setItem('app:preferences', JSON.stringify({ sendKey: 'mod-enter' }))
+  const { user, messages, tail } = await openTravelChat()
+  await user.click(tail() ?? document.body)
+  await user.type(answerBox(), '等等{enter}看看天气')
+  expect(answerBox()).toHaveValue('等等\n看看天气')
+  await user.keyboard('{Meta>}{enter}{/Meta}')
+  expect(await within(messages).findByText('你没选，直接回了')).toBeInTheDocument()
+})
+
+it('keeps an unfinished answer after closing the card and undoing an ignore', async () => {
+  const { user, bridge, tail, messages } = await openTravelChat()
+  await user.click(tail() ?? document.body)
+  await user.type(answerBox(), '改成徒步{Escape}')
+  await user.click(tail() ?? document.body)
+  expect(answerBox()).toHaveValue('改成徒步')
+  await user.click(screen.getByRole('button', { name: '忽略' }))
+  const finish = Promise.withResolvers<void>()
+  const ignoreAsk = bridge.ignoreAsk
+  vi.spyOn(bridge, 'ignoreAsk').mockImplementationOnce(async (...args) => {
+    await ignoreAsk(...args)
+    await finish.promise
+  })
+  await user.click(await screen.findByRole('button', { name: '撤销' }))
+  await within(messages).findByRole('button', { name: QUESTION })
+  await act(async () => finish.resolve())
+  expect(await screen.findByRole('textbox', { name: '写下你的回答…' })).toHaveValue('改成徒步')
+})
+
+it('offers a failed answer for another attempt on the same question', async () => {
+  const { user, bridge, messages, tail } = await openTravelChat()
+  vi.spyOn(bridge, 'send').mockRejectedValueOnce(new Error('连接中断'))
+  await user.click(tail() ?? document.body)
+  await user.type(answerBox(), '改到上午')
+  await user.click(screen.getByRole('button', { name: '发送回答' }))
+  await within(messages).findByText(/连接中断/)
+  await user.click(tail() ?? document.body)
+  expect(answerBox()).toHaveValue('改到上午')
+  await user.click(screen.getByRole('button', { name: '发送回答' }))
+  expect(await within(messages).findByText('你没选，直接回了')).toBeInTheDocument()
 })
 
 it.each(['typed', 'picked'])('restores the question and sidebar count when the %s answer is deleted', async (how) => {

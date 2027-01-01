@@ -147,7 +147,12 @@ export function createModelServices(dir: string) {
         throw new Error(strings().main.accounts.noChatModels)
       }
       const next = withAccount(saved, account, models, forUse)
-      if (account.service === 'custom' && saved.chat && !next.chat && parsed.replaceModel !== saved.chat.model)
+      if (
+        (account.service === 'custom' || account.service === 'kimi') &&
+        saved.chat &&
+        !next.chat &&
+        parsed.replaceModel !== saved.chat.model
+      )
         return { kind: 'confirm', model: saved.chat.model }
       const view = write(next)
       modelsByAccount.set(account.id, models)

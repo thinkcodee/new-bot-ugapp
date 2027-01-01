@@ -4,7 +4,7 @@ import { libraryFile } from '../harness/library'
 import { miniAppHtml } from '../harness/miniApps'
 import type { Store } from '../harness/store'
 import type { Workspace } from '../harness/workspace'
-import { imageType, isPdf, mediaType, PDF_TYPE } from '../shared/attachment'
+import { imageType, isPdf, PDF_TYPE } from '../shared/attachment'
 import { BotId } from '../shared/bot'
 import { strings } from '../shared/strings'
 
@@ -12,12 +12,8 @@ export const MiniAppId = z.string().regex(/^[\w-]{1,40}$/)
 export const Version = z.number().int().min(1)
 
 // a mini app's page is model output: no network, no other page, nothing loaded but what is inline or a data: URL.
-// sandbox: opened on its own (a link in a reply), it would otherwise run on the app's origin, with a device's cookie
 const MINI_APP_CSP =
   "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'"
-// a file a bot wrote, opened on a device: shown as it is, nothing in it runs
-const LIBRARY_FILE_CSP = "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
-
 /** `<botId>/<miniAppId>/<version>`: that version's page with its data, for a sandboxed iframe only. */
 export function miniAppResponse(store: Store, workspace: Workspace, path: string): Response {
   const [botId, miniAppId, version] = path.split('/').map(decodeURIComponent)
@@ -66,23 +62,8 @@ export async function pdfResponse(workspace: Workspace, path: string): Promise<R
   } catch {
     // A missing file and a path outside the library must give the same answer.
   }
-  return text(404, strings().main.library.missing)
+  return new Response(strings().main.library.missing, {
+    status: 404,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  })
 }
-
-/** A document or a picture in the library, to look at on a device; other files open only on this computer. */
-export async function libraryFileResponse(workspace: Workspace, path: string): Promise<Response> {
-  const wanted = decodeURIComponent(path)
-  try {
-    const { absolute, kind } = libraryFile(workspace, wanted)
-    const type = kind === 'doc' ? 'text/plain; charset=utf-8' : mediaType(absolute)
-    if (!type) return text(403, strings().main.library.desktopOnly)
-    return new Response(new Uint8Array(await fs.promises.readFile(absolute)), {
-      headers: { 'content-type': type, 'content-security-policy': LIBRARY_FILE_CSP },
-    })
-  } catch {
-    return text(404, strings().main.library.missing)
-  }
-}
-
-const text = (status: number, message: string) =>
-  new Response(message, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })

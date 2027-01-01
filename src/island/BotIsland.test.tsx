@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { MAIN_BOT } from '../../shared/bot'
 import type { Entry } from '../../shared/bridge'
 import type { ContextView, Trace } from '../../shared/debug'
+import { strings } from '../../shared/strings'
 import { type Navigation, NavigationContext } from '../NavigationContext'
 import type { Decision } from '../../shared/decisions'
 import type { Decisions } from '../useDecisions'
@@ -55,7 +56,7 @@ const context: ContextView = {
 
 function debugFor(botId = MAIN_BOT.id) {
   const debugContext = createDebugContext()
-  debugContext.watch(botId, Promise.resolve(null), vi.fn())
+  debugContext.watch(botId, async () => null, vi.fn())
   debugContext.update(botId, context)
   return debugContext
 }
@@ -99,6 +100,7 @@ const NOTHING_WAITS: Decisions = {
   shown: undefined,
   ignored: undefined,
   show: vi.fn(),
+  answerDraft: () => ({ text: '', onChange: vi.fn(), sendKey: 'enter' }),
   answer: vi.fn(() => true),
   ignore: vi.fn(),
   undoIgnore: vi.fn(),
@@ -120,6 +122,7 @@ function islandOf(props: Partial<ComponentProps<typeof BotIsland>> = {}) {
       notice={undefined}
       onDismissNotice={vi.fn()}
       onDebugChange={vi.fn()}
+      onAnswerDuty={vi.fn()}
       decisions={NOTHING_WAITS}
       {...props}
     />
@@ -162,6 +165,7 @@ it('shows how much context the chat sends, in debug mode only', () => {
       notice={undefined}
       onDismissNotice={vi.fn()}
       onDebugChange={vi.fn()}
+      onAnswerDuty={vi.fn()}
       decisions={NOTHING_WAITS}
     />,
   )
@@ -208,6 +212,53 @@ it('counts the steps of a running turn and opens on them', async () => {
   expect(screen.getByText('进行中')).toBeInTheDocument()
 })
 
+it('labels a failed start_task before expansion even if a later attempt succeeds and the turn ends normally', async () => {
+  const user = userEvent.setup()
+  const words = strings().debug.trace
+  const failed = { id: 'c2', name: 'start_task', input: '{}', output: 'Missing botId', outputChars: 13, isError: true }
+  const corrected = {
+    ...failed,
+    id: 'c3',
+    input: '{"botId":"chief"}',
+    output: '{"taskId":"t1"}',
+    outputChars: 15,
+    isError: false,
+  }
+  const steps = [
+    { ...turn.steps[0], calls: [...turn.steps[0].calls, failed] },
+    { ...turn.steps[1], endedAt: 3500, calls: [corrected] },
+    { ...turn.steps[1], startedAt: 3600, endedAt: 4000, text: 'Started.' },
+  ]
+  island({ traces: [{ ...turn, steps, endedAt: 4000, finishReason: 'stop' }] })
+  await user.click(screen.getByRole('button', { name: /CEO/ }))
+  await user.click(screen.getByRole('tab', { name: strings().debug.tabs.trace }))
+
+  const first = screen.getByRole('button', { name: /Missing botId/ })
+  await waitFor(() => expect(first).toBeVisible())
+  expect(first).toHaveAttribute('aria-expanded', 'false')
+  expect(first).toHaveTextContent(words.step(1, words.failedWith('start_task')))
+  expect(first).toHaveTextContent('search_history')
+  expect(screen.getByText(words.step(2, words.calls(['start_task'])))).toBeVisible()
+  expect(screen.getByText(`${words.ends.finished} · stop`)).toBeVisible()
+  await user.click(first)
+  expect(screen.getByText(failed.output, { selector: 'pre' })).toBeVisible()
+})
+
+it('does not label start_task as failed when only a different tool failed in the same step', async () => {
+  const user = userEvent.setup()
+  const words = strings().debug.trace
+  const search = { ...turn.steps[0].calls[0], isError: true, output: 'No query', outputChars: 8 }
+  const start = { id: 'c2', name: 'start_task', input: '{}', output: null, outputChars: 0, isError: false }
+  const steps = [{ ...turn.steps[0], calls: [start, search] }]
+  island({ traces: [{ ...turn, steps, endedAt: 2800 }] })
+  await user.click(screen.getByRole('button', { name: /CEO/ }))
+  await user.click(screen.getByRole('tab', { name: strings().debug.tabs.trace }))
+
+  const row = screen.getByRole('button', { name: /No query/ })
+  expect(row).toHaveTextContent(words.step(1, words.calls([start.name, search.name])))
+  expect(row).toHaveTextContent(words.failedWith(search.output))
+})
+
 it('opens on the context again once the turn it was opened on is over', async () => {
   const user = userEvent.setup()
   const { rerender } = island({ isBusy: true, traces: [turn] })
@@ -228,6 +279,7 @@ it('opens on the context again once the turn it was opened on is over', async ()
       notice={undefined}
       onDismissNotice={vi.fn()}
       onDebugChange={vi.fn()}
+      onAnswerDuty={vi.fn()}
       decisions={NOTHING_WAITS}
     />,
   )
@@ -242,6 +294,17 @@ it('lists what the chat changed, with the record it came from', async () => {
   await user.click(screen.getByRole('tab', { name: '变更' }))
   expect(screen.getByText('[m1] 周报周五交')).toBeInTheDocument()
   expect(screen.getByText('remember · chief#2')).toBeInTheDocument()
+})
+
+it('requests older records only when opening the changes tab', async () => {
+  const user = userEvent.setup()
+  const onLoadEarlier = vi.fn(async () => true)
+  island({ onLoadEarlier })
+  await user.click(screen.getByRole('button', { name: /CEO/ }))
+  await user.click(screen.getByRole('tab', { name: '本轮' }))
+  expect(onLoadEarlier).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('tab', { name: '变更' }))
+  expect(onLoadEarlier).toHaveBeenCalledExactlyOnceWith(0)
 })
 
 it('jumps from a turn cut off by its step limit to that turn', async () => {
@@ -379,6 +442,7 @@ it('opens on a new ask of its own chat, and lets one of another chat go unseen',
       notice={{ kind: 'ask', id: 8, botId: 'writer', seq: 4 }}
       onDismissNotice={onDismissNotice}
       onDebugChange={vi.fn()}
+      onAnswerDuty={vi.fn()}
       decisions={decisions}
     />,
   )

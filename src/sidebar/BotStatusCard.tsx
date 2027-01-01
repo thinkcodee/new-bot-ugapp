@@ -18,8 +18,6 @@ import { asleepLabel } from '../asleep'
 import { StatusDot } from './StatusDot'
 import { strings } from '../../shared/strings'
 
-const SHOW_DELAY_S = 0.45 // a pointer passing over the list does not flash a card for every bot
-
 /** Where the card sits, in viewport pixels: beside the sidebar, level with the top or the bottom of the bot it is about. */
 export type CardAnchor = { left: number } & ({ top: number } | { bottom: number })
 
@@ -44,7 +42,7 @@ export function BotStatusCard({ bot, thread, status, anchor }: Props) {
     <motion.div
       role="tooltip"
       initial={POP.initial}
-      animate={{ ...POP.animate, transition: { ...POP.transition, delay: SHOW_DELAY_S } }}
+      animate={POP.animate}
       exit={POP.exit}
       transition={POP.transition}
       style={anchor}

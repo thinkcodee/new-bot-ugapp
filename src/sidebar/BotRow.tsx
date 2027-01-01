@@ -4,6 +4,7 @@ import { ELAPSED_REFRESH_MS } from '../elapsedLabel'
 import { nextRoutineOf } from '../nextRoutineOf'
 import { whenLabel } from '../timeLabel'
 import { Icon } from '../ui/Icon'
+import { useLongPress } from '../ui/useLongPress'
 import { useNow } from '../ui/useNow'
 import { InlineRename } from './InlineRename'
 import { useBotEntry, useSidebar } from './SidebarContext'
@@ -19,15 +20,22 @@ export function BotRow({
   id,
   isHighlighted = false,
   onSelect,
+  onReorderStart,
+  isDragging,
+  insert,
 }: {
   bot: Bot
   dimmed?: boolean
   id?: string
   isHighlighted?: boolean
   onSelect?: () => void
+  onReorderStart?: (id: string) => void
+  isDragging?: boolean
+  insert?: 'before' | 'after'
 }) {
-  const { thread, openBotMenu } = useSidebar()
+  const { thread, openBotMenu, unpeek } = useSidebar()
   const entry = useBotEntry(bot)
+  const longPress = useLongPress(onReorderStart && ((press) => press.element.setPointerCapture?.(press.pointerId)))
   const now = useNow(ELAPSED_REFRESH_MS)
   const { panel } = thread(bot.id)
   const next = entry.status.kind === 'idle' ? nextRoutineOf(panel.routines) : undefined
@@ -56,9 +64,13 @@ export function BotRow({
   }
   return (
     <button
+      {...longPress.handlers}
       id={id}
       data-bot={bot.id}
       data-active={isHighlighted || undefined}
+      data-held={longPress.isHeld || undefined}
+      data-dragging={isDragging || undefined}
+      title={onReorderStart && strings().sidebar.list.reorderBot}
       aria-current={entry.isActive}
       onClick={() => {
         onSelect?.()
@@ -67,12 +79,24 @@ export function BotRow({
       onContextMenu={(event) => openBotMenu(event, bot)}
       draggable={!dimmed}
       onDragStart={(event) => {
+        if (longPress.isHeld) onReorderStart?.(bot.id)
         event.dataTransfer.setData(BOT_DRAG_TYPE, bot.id)
         event.dataTransfer.effectAllowed = 'move'
       }}
-      {...entry.peekHandlers}
-      className="group flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 aria-current:bg-hover data-active:bg-hover"
+      onPointerDownCapture={unpeek}
+      onPointerEnter={entry.peekHandlers.onPointerEnter}
+      onPointerLeave={() => {
+        longPress.handlers.onPointerLeave()
+        unpeek()
+      }}
+      className="group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 aria-current:bg-hover data-active:bg-hover data-held:scale-none data-held:cursor-grabbing data-held:bg-surface data-held:shadow-pop data-dragging:opacity-40"
     >
+      {insert && (
+        <span
+          data-side={insert}
+          className="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent data-[side=before]:top-0 data-[side=after]:bottom-0"
+        />
+      )}
       {avatar}
       <span className="flex min-w-0 flex-1 flex-col leading-[1.4]">
         <span className="flex min-w-0 items-center gap-2">

@@ -80,8 +80,7 @@ export function TraceTab({ botId, traces, windowTokens }: Props) {
           <TraceRow
             key={step.startedAt}
             offsetMs={step.startedAt - trace.startedAt}
-            title={words.step(index + 1, stepTitle(step, isChat))}
-            meta={stepMeta(step)}
+            {...stepLabels(step, index + 1, isChat)}
             isStep
             isLive={step.endedAt === null}
             inputTokens={step.usage?.input}
@@ -111,10 +110,22 @@ function JumpNote({ step, tokens, chars }: { step: number; tokens: number; chars
   return strings().debug.trace.jump(step, grew, count)
 }
 
-function stepMeta(step: TraceStep): string | undefined {
+function stepLabels(step: TraceStep, stepNumber: number, isChat: boolean) {
+  const words = strings().debug.trace
+  const failedStart = step.calls.find((call) => call.name === 'start_task' && call.isError)
+  if (failedStart) {
+    const failure = words.failedWith(failedStart.name)
+    const others = step.calls.filter((call) => call !== failedStart).map((call) => call.name)
+    return {
+      title: words.step(stepNumber, others.length ? `${failure} · ${words.calls(others)}` : failure),
+      meta: failedStart.output ?? undefined,
+    }
+  }
   const failed = step.calls.find((call) => call.isError)
-  if (failed) return strings().debug.trace.failedWith(failed.output ?? '')
-  return step.calls[0]?.input || step.text || undefined
+  return {
+    title: words.step(stepNumber, stepTitle(step, isChat)),
+    meta: failed ? words.failedWith(failed.output ?? '') : step.calls[0]?.input || step.text || undefined,
+  }
 }
 
 function StepDetail({ step }: { step: TraceStep }) {

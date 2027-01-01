@@ -113,7 +113,7 @@ describe('an install card', () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
     try {
       const chat = await skills.offer('balance', 'balance', folder('pdf'))
-      const upload = skills.upload('balance', folder('xlsx'))
+      const upload = await skills.upload('balance', folder('xlsx'))
       clock.mockReturnValue(start + age)
       const answer = () => skills.answer('balance', chat.offer, ['pdf'])
       const answerUpload = () => skills.answerUpload('balance', upload.offer, ['xlsx'])
@@ -259,32 +259,32 @@ describe('a collection', () => {
   })
 })
 
-describe('an upload in the panel', () => {
-  it('offers the skills in what the user picked on one card', () => {
+describe('an upload in the panel', async () => {
+  it('offers the skills in what the user picked on one card', async () => {
     const skills = setup()
-    const offer = skills.upload('balance', shelf('pdf', 'xlsx'))
+    const offer = await skills.upload('balance', shelf('pdf', 'xlsx'))
     expect(offer.botId).toBe('balance')
     expect(namesOf(offer)).toEqual(['pdf', 'xlsx'])
     expect(store.get().bots.balance?.skills).toEqual([])
   })
 
-  it('installs the ones ticked without a word in the chat', () => {
+  it('installs the ones ticked without a word in the chat', async () => {
     const skills = setup()
-    const offer = skills.upload('balance', shelf('pdf', 'xlsx'))
+    const offer = await skills.upload('balance', shelf('pdf', 'xlsx'))
     skills.answerUpload('balance', offer.offer, ['xlsx'])
     expect(store.get().bots.balance?.skills).toMatchObject([{ name: 'xlsx' }])
     expect(store.history('balance')).toEqual([])
   })
 
-  it('is answered only in the panel of the bot it was uploaded to', () => {
+  it('is answered only in the panel of the bot it was uploaded to', async () => {
     const skills = setup()
-    const offer = skills.upload('balance', shelf('pdf'))
+    const offer = await skills.upload('balance', shelf('pdf'))
     expect(() => skills.answerUpload('release', offer.offer, ['pdf'])).toThrow('重新上传')
     expect(() => skills.answer('balance', offer.offer, ['pdf'])).toThrow('失效')
   })
 
-  it('refuses a bot there is not', () => {
-    expect(() => setup().upload('nobody', shelf('pdf'))).toThrow('nobody')
+  it('refuses a bot there is not', async () => {
+    await expect(setup().upload('nobody', shelf('pdf'))).rejects.toThrow('nobody')
   })
 
   it('does not answer a card in the chat', async () => {
@@ -386,7 +386,7 @@ describe('use_skill', () => {
   it('gives a task the instructions without the front matter, and where the files are', async () => {
     const skills = setup()
     await install(skills, 'balance', 'pdf')
-    expect(skills.use('balance', 'pdf')).toEqual({
+    expect(await skills.use('balance', 'pdf')).toEqual({
       used: 'balance/pdf',
       folder: path.join(skillsDir(), 'balance', 'pdf'),
       instructions: '# pdf\nDo it well.',
@@ -398,21 +398,21 @@ describe('use_skill', () => {
     const skills = setup()
     await install(skills, 'balance', 'pdf')
     await install(skills, 'release', 'notes')
-    expect(() => skills.use('release', 'balance/pdf')).toThrow('你能用的：notes')
+    await expect(skills.use('release', 'balance/pdf')).rejects.toThrow('你能用的：notes')
   })
 
   it("lets the main bot open another bot's skill by its plain name when only one has it", async () => {
     const skills = setup()
     await install(skills, 'balance', 'pdf')
-    expect(skills.use('chief', 'pdf').used).toBe('balance/pdf')
+    expect((await skills.use('chief', 'pdf')).used).toBe('balance/pdf')
   })
 
   it('asks the main bot to say whose, when several bots have the name', async () => {
     const skills = setup()
     await install(skills, 'balance', 'pdf')
     await install(skills, 'release', 'pdf')
-    expect(() => skills.use('chief', 'pdf')).toThrow('release/pdf')
-    expect(skills.use('chief', 'release/pdf').used).toBe('release/pdf')
+    await expect(skills.use('chief', 'pdf')).rejects.toThrow('release/pdf')
+    expect((await skills.use('chief', 'release/pdf')).used).toBe('release/pdf')
   })
 })
 
@@ -421,8 +421,8 @@ describe('the files dialog', () => {
     const skills = setup()
     const offer = await skills.offer('balance', 'balance', folder('pdf', '1.0.0', { 'a.md': 'a' }))
     const ref = { kind: 'offer' as const, offer: offer.offer, name: 'pdf' }
-    expect(skills.files(ref).map((file) => file.path)).toEqual(['SKILL.md', 'a.md', 'scripts/run.py'])
-    expect(skills.files(ref).find((file) => file.path === 'scripts/run.py')?.isScript).toBe(true)
+    expect((await skills.files(ref)).map((file) => file.path)).toEqual(['SKILL.md', 'a.md', 'scripts/run.py'])
+    expect((await skills.files(ref)).find((file) => file.path === 'scripts/run.py')?.isScript).toBe(true)
   })
 
   it('reads a file as text, and nothing for a binary one', async () => {
@@ -430,14 +430,14 @@ describe('the files dialog', () => {
     await install(skills, 'balance', 'pdf')
     fs.writeFileSync(path.join(skillsDir(), 'balance', 'pdf', 'logo.png'), Buffer.from([137, 80, 0, 1]))
     const ref = { kind: 'installed' as const, botId: 'balance', name: 'pdf' }
-    expect(skills.file(ref, 'scripts/run.py')).toBe('print(1)')
-    expect(skills.file(ref, 'logo.png')).toBeNull()
+    expect(await skills.file(ref, 'scripts/run.py')).toBe('print(1)')
+    expect(await skills.file(ref, 'logo.png')).toBeNull()
   })
 
   it('reads only files the skill lists', async () => {
     const skills = setup()
     await install(skills, 'balance', 'pdf')
     const ref = { kind: 'installed' as const, botId: 'balance', name: 'pdf' }
-    expect(() => skills.file(ref, '../../app.db')).toThrow('没有')
+    await expect(skills.file(ref, '../../app.db')).rejects.toThrow('没有')
   })
 })

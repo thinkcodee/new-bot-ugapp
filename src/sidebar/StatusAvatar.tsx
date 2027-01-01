@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { Bot } from '../../shared/bot'
 import { BotAvatar } from '../bot/BotAvatar'
 import { type BotStatus, dotKindOf } from './botStatus'
@@ -13,12 +14,15 @@ interface Props {
 /** A bot's avatar with its status disc on the lower right, cut out of whatever the entry sits on. */
 export function StatusAvatar({ bot, size, dotSize, status }: Props) {
   const kind = dotKindOf(status)
-  const dot = kind && (
-    <StatusDot
-      kind={kind}
-      size={dotSize}
-      className="absolute -right-0.5 -bottom-0.5 ring-2 ring-side group-aria-[current=true]:ring-hover"
-    />
-  )
-  return <BotAvatar bot={bot} size={size} badge={dot} isAsleep={status.kind === 'asleep'} />
+  const isAsleep = status.kind === 'asleep'
+  return useMemo(() => {
+    const dot = kind && (
+      <StatusDot
+        kind={kind}
+        size={dotSize}
+        className="absolute -right-0.5 -bottom-0.5 ring-2 ring-side group-aria-[current=true]:ring-hover"
+      />
+    )
+    return <BotAvatar bot={bot} size={size} badge={dot} isAsleep={isAsleep} />
+  }, [bot, size, dotSize, kind, isAsleep])
 }

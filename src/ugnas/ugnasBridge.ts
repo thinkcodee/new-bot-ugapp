@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { HarnessEvent, AppBridge } from '../../shared/bridge'
-import { REMOTE_API } from '../../shared/devices'
-import { encodeBytes, reasonOf, type ConnectionStore } from '../remote/remoteBridge'
+import { REMOTE_API } from '../../shared/ugnasProtocol'
+import { encodeBytes, reasonOf, type ConnectionStore } from './ugnasWire'
 import { ugosThirdToken } from './ugosSdk'
 
 const UgnasSessionSchema = z.object({ required: z.boolean(), authenticated: z.boolean() })

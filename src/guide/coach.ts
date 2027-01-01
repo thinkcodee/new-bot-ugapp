@@ -1,6 +1,6 @@
 import type { Bot } from '../../shared/bot'
 import { strings } from '../../shared/strings'
-import { PanelTab } from '../bot/BotPanel'
+import { PANEL_TABS, type PanelTab } from '../panelTab'
 import type { GuideTask } from './guideState'
 
 /** One thing the coach mark can ring: the first element matching `selector` whose text includes `text`. */
@@ -20,8 +20,6 @@ export interface CoachView {
   mainBot: Bot
   taskBot: Bot
 }
-
-const PANEL_TABS = PanelTab.unwrap().options
 
 /** Where the next click of a task goes: candidates from the furthest step to the first, the coach rings the first one on screen. */
 export function coachOf(view: CoachView): CoachTarget[] {

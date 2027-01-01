@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import type { HarnessEvent } from '../shared/bridge'
 import { Collaboration, type FollowUp } from '../shared/collaboration'
 import { parseRows } from './parseRows'
@@ -36,21 +36,6 @@ export function createCollaborationStore(db: DatabaseSync) {
       markMissingReview.run(botId)
       remove.run(botId, botId)
     },
-  }
-}
-
-export function requireApprovalForImportedFollowUps(file: string, at: number) {
-  const db = new DatabaseSync(file)
-  try {
-    if (!db.prepare("select 1 from sqlite_schema where type = 'table' and name = 'collaborations'").get()) return
-    db.prepare(
-      `update collaborations
-       set data = json_set(json_remove(data, '$.nextCheckAt', '$.problem'),
-                           '$.status', 'pending', '$.isRestored', json('true'), '$.updatedAt', ?)
-       where kind = 'follow-up' and status = 'waiting'`,
-    ).run(at)
-  } finally {
-    db.close()
   }
 }
 

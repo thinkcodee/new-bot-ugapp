@@ -45,6 +45,28 @@ export interface Service {
 
 export const DEEPSEEK_MODEL = 'deepseek-flash'
 
+export const KIMI_PLATFORMS = [
+  {
+    get name() {
+      return strings().models.account.kimiCode
+    },
+    baseURL: 'https://api.kimi.com/coding/v1',
+    keyPage: 'https://www.kimi.com/code/console',
+  },
+  {
+    get name() {
+      return strings().models.account.kimiOpenPlatform
+    },
+    baseURL: 'https://api.moonshot.cn/v1',
+    keyPage: 'https://platform.moonshot.cn/console/api-keys',
+  },
+] as const
+
+export function kimiPlatformAt(baseURL: string) {
+  const address = URL.parse(baseURL)?.href.replace(/\/+$/, '')
+  return KIMI_PLATFORMS.find((platform) => platform.baseURL === address)
+}
+
 export const SERVICES: Record<ServiceId, Service> = {
   deepseek: {
     id: 'deepseek',
@@ -92,8 +114,8 @@ export const SERVICES: Record<ServiceId, Service> = {
     id: 'kimi',
     name: 'Kimi',
     kind: 'key',
-    baseURL: 'https://api.moonshot.cn/v1',
-    keyPage: 'https://platform.moonshot.cn/console/api-keys',
+    baseURL: KIMI_PLATFORMS[0].baseURL,
+    keyPage: KIMI_PLATFORMS[0].keyPage,
     defaultModel: null,
   },
   glm: {
@@ -194,12 +216,7 @@ export const SERVICES: Record<ServiceId, Service> = {
   },
 }
 
-export const AccountId = z
-  .string()
-  .min(1, { error: () => strings().main.accounts.invalidInput })
-  .max(100, {
-    error: () => strings().main.accounts.invalidInput,
-  })
+export const AccountId = z.string().min(1).max(100)
 export const ACCOUNT_NAME_MAX = 40
 
 /** Whether web_search can go through the account: DeepSeek's search API only takes keys of DeepSeek itself. */

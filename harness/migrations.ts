@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { trustBlocks } from './trustBlocks'
 import { strings } from '../shared/strings'
 
 // Applied in order on open; a database's `user_version` is how many of them it has seen. Append only, never edit.
@@ -125,6 +126,18 @@ const MIGRATIONS = [
      or (json_extract(data, '$.kind') = 'task-result' and json_extract(data, '$.flowId') is not null)
    end);
    create index trust_inputs on entries(transcript_id, seq) where trust_input = 1;`,
+  `create index if not exists github_task_results on tasks(
+     lower(json_extract(data, '$.evidence.github.repository')), json_extract(data, '$.endedAt')
+   ) where unfinished = 0 and json_valid(data) and json_extract(data, '$.evidence.github.repository') is not null;`,
+  (db: DatabaseSync) => {
+    db.exec(`create index if not exists pending_preflights on tasks(requested_by, created_at desc)
+      where json_valid(data) and json_extract(data, '$.isFollowUpApprovalRequired') = 1;
+      create table if not exists trust_blocks(
+        transcript_id text not null, start integer not null, messages integer not null, saved integer not null,
+        runs integer not null, completed text not null, primary key(transcript_id, start)
+      ) strict, without rowid;`)
+    trustBlocks(db).rebuild()
+  },
 ]
 
 export function migrate(db: DatabaseSync) {
@@ -133,7 +146,8 @@ export function migrate(db: DatabaseSync) {
     if (index < version) continue
     db.exec('begin')
     try {
-      db.exec(sql)
+      if (typeof sql === 'string') db.exec(sql)
+      else sql(db)
       db.exec(`pragma user_version = ${index + 1}`)
       db.exec('commit')
     } catch (error) {

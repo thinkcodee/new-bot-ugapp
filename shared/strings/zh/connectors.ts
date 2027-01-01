@@ -137,7 +137,7 @@ export const connectors = {
     loginTip: (name: string) =>
       `点「去浏览器登录」会打开 ${name} 的授权页，同意后自动回到这里。Bot 只拿到你同意给的权限，随时可以在 ${name} 的设置里收回。`,
     localTip: '会在这台电脑上运行下面这条命令，要先装好 Node.js：',
-    tokenTip: '令牌存在应用目录的 MCP 配置（mcp.json）里。',
+    tokenTip: '请求头和环境变量会随 MCP 配置一起加密。请勿在网址和命令参数中填写令牌。',
     copy: '复制',
     download: (name: string) => `下载 ${name}`,
     alreadyAdded: '已经加上了',

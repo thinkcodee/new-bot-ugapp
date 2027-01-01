@@ -15,7 +15,7 @@ interface Props {
   reviewId: string | undefined // the duty's weekly review, made the first time it was turned on
   now: number
   onShow: (page: DutyPage) => void
-  onReview?: (isOn: boolean) => void // absent on a device
+  onReview: (isOn: boolean) => void
 }
 
 /** The OKR at a glance: how far it has come against the time gone by, each key result on a row, and the weekly review. */
@@ -87,7 +87,7 @@ export function OkrOverview({ okr, routines, reviewId, now, onShow, onReview }: 
           <span className="text-md text-ink">{words.review}</span>
           <small className="text-sm text-soft">{isReviewOn ? words.reviewOn : words.reviewOff}</small>
         </span>
-        {onReview && <Switch label={words.review} isOn={isReviewOn} onChange={onReview} />}
+        <Switch label={words.review} isOn={isReviewOn} onChange={onReview} />
       </PanelCard>
     </div>
   )

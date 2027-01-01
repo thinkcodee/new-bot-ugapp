@@ -3,6 +3,7 @@ import path from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 import { relocateMcpConfig } from '../harness/mcp'
 import { strings } from '../shared/strings'
+import { mcpProtection } from './mcpProtection'
 import { fileHash } from './fileHash'
 import { relocateBackupSettings } from './backupSettings'
 import { checkCredentials } from './checkCredentials'
@@ -109,7 +110,7 @@ async function copyAndVerify(previous: string, home: string, staging: string, da
   await copyHome(previous, staging, data)
   checkCredentials(staging)
   relocateBackupSettings(staging, previous, home)
-  relocateMcpConfig(staging, previous, home)
+  relocateMcpConfig(staging, previous, home, mcpProtection)
   if (!isInternal) {
     verify(source)
     return

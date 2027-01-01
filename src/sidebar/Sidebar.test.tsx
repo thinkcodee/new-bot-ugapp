@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitForElementToBeRemoved, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SidebarState } from '../../shared/sidebar'
 import { renderDemoApp } from '../demo/renderDemoApp'
 
 afterEach(() => {
@@ -30,9 +31,12 @@ function fakeDataTransfer() {
 
 function dragOnto(name: RegExp, target: Element) {
   const dataTransfer = fakeDataTransfer()
-  fireEvent.dragStart(row(name), { dataTransfer })
+  const source = row(name)
+  fireEvent.dragStart(source, { dataTransfer })
+  fireEvent.pointerCancel(source)
   fireEvent.dragOver(target, { dataTransfer })
   fireEvent.drop(target, { dataTransfer })
+  fireEvent.dragEnd(source, { dataTransfer })
 }
 
 describe('sidebar sections', () => {
@@ -189,6 +193,84 @@ describe('dragging a section', () => {
 })
 
 describe('dragging a bot row', () => {
+  const appBots = () => within(section('我的 App')).getAllByRole('button').slice(1)
+  const pointer = { pointerId: 1, button: 0, clientX: 100, clientY: 100 }
+
+  afterEach(() => vi.useRealTimers())
+
+  function holdBot(button: HTMLElement) {
+    vi.useFakeTimers()
+    fireEvent.pointerOver(button)
+    fireEvent.pointerDown(button, pointer)
+    act(() => vi.advanceTimersByTime(500))
+  }
+
+  it('moves a held bot down on drop, keeping the open chat and the new order after reopening', async () => {
+    const { bridge, unmount } = renderDemoApp()
+    const [first, second, third, last] = appBots()
+    holdBot(first)
+    const dataTransfer = fakeDataTransfer()
+    fireEvent.dragStart(first, { dataTransfer })
+    fireEvent.pointerCancel(first, pointer)
+    fireEvent.dragOver(last, { dataTransfer })
+    expect(appBots()).toEqual([first, second, third, last])
+    fireEvent.drop(last, { dataTransfer })
+    fireEvent.dragEnd(first, { dataTransfer })
+    expect(appBots()).toEqual([second, third, last, first])
+    expect(row(/小满/)).toHaveAttribute('aria-current', 'true')
+    unmount()
+    renderDemoApp(bridge, SidebarState.parse(await bridge.getSidebar()))
+    expect(appBots().at(-1)).toHaveTextContent('GitHub 数据日报')
+  })
+
+  it('moves a held bot up to the first row in its section', () => {
+    renderDemoApp()
+    const [first, second, third, last] = appBots()
+    holdBot(last)
+    dragOnto(/发版助理/, first)
+    expect(appBots()).toEqual([last, first, second, third])
+  })
+
+  it('does not open a status card or switch chats on a stationary hold, and still accepts the next click', () => {
+    renderDemoApp()
+    const [first] = appBots()
+    holdBot(first)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    fireEvent.pointerUp(first, pointer)
+    fireEvent.click(first, { detail: 1 })
+    expect(first).toHaveAttribute('aria-current', 'false')
+    fireEvent.pointerDown(first, pointer)
+    fireEvent.pointerUp(first, pointer)
+    fireEvent.click(first, { detail: 1 })
+    expect(first).toHaveAttribute('aria-current', 'true')
+  })
+
+  it('leaves the order alone when the drag ends without a drop', () => {
+    renderDemoApp()
+    const before = appBots()
+    const [first, second] = before
+    holdBot(first)
+    const dataTransfer = fakeDataTransfer()
+    fireEvent.dragStart(first, { dataTransfer })
+    fireEvent.pointerCancel(first, pointer)
+    fireEvent.dragOver(second, { dataTransfer })
+    fireEvent.dragEnd(first, { dataTransfer })
+    expect(appBots()).toEqual(before)
+  })
+
+  it('requires a fresh hold after a bot moves out of a section and back', () => {
+    renderDemoApp()
+    const [first] = appBots()
+    holdBot(first)
+    dragOnto(/GitHub 数据日报/, header('生活'))
+    dragOnto(/GitHub 数据日报/, header('我的 App'))
+    const before = appBots()
+    const [returned, second] = before
+    fireEvent.pointerDown(returned, pointer)
+    dragOnto(/GitHub 数据日报/, second)
+    expect(appBots()).toEqual(before)
+  })
+
   it('drops it into another section', () => {
     renderDemoApp()
     dragOnto(/GitHub 数据日报/, header('生活'))
@@ -666,6 +748,25 @@ describe('bot status', () => {
   it('shows when an idle bot next runs a routine', async () => {
     renderDemoApp()
     expect(await within(row(/GitHub 数据日报/)).findByText('下次例行任务')).toBeInTheDocument()
+  })
+
+  it('does not open status cards for bots the pointer passes or clicks on the way to a chat', async () => {
+    renderDemoApp()
+    const first = await screen.findByRole('button', { name: '家庭记账' })
+    const second = row(/健身教练/)
+    vi.useFakeTimers()
+    try {
+      fireEvent.pointerOver(first)
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      fireEvent.pointerOut(first)
+      fireEvent.pointerOver(second)
+      fireEvent.click(second)
+      await act(async () => vi.advanceTimersByTimeAsync(700))
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: /健身教练/ })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('tells why a task failed in the card shown while the pointer rests on the bot', async () => {

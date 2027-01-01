@@ -1,3 +1,4 @@
+import { REPLY_CHART_LANGUAGE, type ReplyChart } from '../../shared/replyChart'
 import { MAIN_BOT, PALETTE, secretary } from '../../shared/bot'
 import type { BotModels, Entry, PanelData } from '../../shared/bridge'
 import { DEEPSEEK_MODEL, type ModelServicesView } from '../../shared/modelServices'
@@ -42,6 +43,7 @@ export const DEMO_SIDEBAR: SidebarState = {
     ledger: 's3',
   },
   pinned: [MAIN_BOT.id, secretary().id],
+  botOrder: [],
   hidden: [],
   archived: [],
   unread: {},
@@ -79,8 +81,6 @@ const CHIEF_TRANSCRIPT = transcript([
 // what each of the other bots last said; it doubles as its sidebar preview
 const LAST_REPLIES: Record<string, string> = {
   secretary: words.lastReplies.secretary,
-  repo: words.lastReplies.repo,
-  support: words.lastReplies.support,
   travel: words.lastReplies.travel,
   fitness: words.lastReplies.fitness,
   ledger: words.lastReplies.ledger,
@@ -89,14 +89,66 @@ const LAST_REPLIES: Record<string, string> = {
 
 const DAY_MINUTES = 24 * 60
 
+const charts = words.charts
+
+function illustrated(lead: string, chart: ReplyChart, end: string) {
+  return [lead, '', '```' + REPLY_CHART_LANGUAGE, JSON.stringify(chart), '```', '', end].join('\n')
+}
+
+const usage = illustrated(
+  charts.usage,
+  {
+    kind: 'trend',
+    title: charts.week,
+    unit: charts.unit,
+    points: [37, 52, 41, 86, 39, 46, 35].map((value, index) => ({ label: charts.days[index], value })),
+    range: { low: 30, high: 60 },
+    quota: { label: charts.budget, used: 620, total: 1000 },
+  },
+  charts.forecast,
+)
+const speed = illustrated(
+  charts.speed,
+  {
+    kind: 'range',
+    rows: [
+      { label: charts.latency, unit: 'ms', value: 680, min: 0, max: 1000, low: 0, high: 500 },
+      { label: charts.throughput, unit: charts.speedUnit, value: 72, min: 0, max: 120, low: 45, high: 90 },
+      { label: charts.hits, unit: '%', value: 78, min: 0, max: 100, low: 65, high: 95 },
+    ],
+  },
+  charts.investigate,
+)
+const fix = illustrated(
+  charts.fix,
+  {
+    kind: 'layers',
+    title: charts.path,
+    rows: [
+      { label: charts.branch, detail: charts.merged, icon: 'code', status: 'ok' },
+      { label: charts.installer, detail: charts.pending, icon: 'package', status: 'pending' },
+      { label: charts.desktop, detail: charts.installed, icon: 'desktop', status: 'info' },
+    ],
+    caption: charts.release,
+    simulation: {
+      label: charts.after,
+      details: [charts.merged, charts.published, charts.updated],
+      caption: charts.result,
+    },
+  },
+  charts.wait,
+)
+
 const RELEASE_TRANSCRIPT = transcript([
   [DAY_MINUTES + 30, 'user', words.release.askNotes],
   [DAY_MINUTES + 25, 'bot', words.release.notesDone],
   [DAY_MINUTES + 3, 'user', words.release.keepDoing],
   [DAY_MINUTES, 'bot', words.release.flowSaved],
+  [8, 'user', charts.fixQuestion],
+  [7, 'bot', fix],
   [2, 'user', words.tasks.pr491Ask],
 ]).concat({
-  seq: 6,
+  seq: 8,
   at: loadedAt - MINUTE_MS,
   kind: 'tool',
   name: 'start_task',
@@ -107,6 +159,18 @@ const RELEASE_TRANSCRIPT = transcript([
 export const DEMO_TRANSCRIPTS: Record<string, Entry[]> = {
   [MAIN_BOT.id]: CHIEF_TRANSCRIPT,
   release: RELEASE_TRANSCRIPT,
+  repo: transcript([
+    [DAY_MINUTES + 1, 'user', words.chats.askProgress],
+    [DAY_MINUTES, 'bot', words.lastReplies.repo],
+    [10, 'user', charts.usageQuestion],
+    [9, 'bot', usage],
+  ]),
+  support: transcript([
+    [DAY_MINUTES + 1, 'user', words.chats.askProgress],
+    [DAY_MINUTES, 'bot', words.lastReplies.support],
+    [16, 'user', charts.speedQuestion],
+    [15, 'bot', speed],
+  ]),
   [DEMO_MINI_APP_BOT]: DEMO_MINI_APP_TRANSCRIPT,
   ...Object.fromEntries(
     Object.entries(LAST_REPLIES).map(([botId, reply]) => [

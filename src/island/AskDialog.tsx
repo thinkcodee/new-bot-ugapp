@@ -10,13 +10,14 @@ import { useSkills } from '../skills/SkillsContext'
 import { timeLabel } from '../timeLabel'
 import { Dialog } from '../ui/Dialog'
 import { Icon } from '../ui/Icon'
+import { TaskOfferCard } from './TaskOfferCard'
 
 interface Props {
-  decision: Decision // a duty card or an install card
+  decision: Decision
   bot: Bot // whose chat it is in
   bots: Bot[] // whose duty or skills it is about
   accent?: string // the colour of the user's bubbles
-  onAnswerDuty?: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void> // absent on a device
+  onAnswerDuty: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
   onClose: () => void
 }
 
@@ -52,10 +53,19 @@ export function AskDialog({ decision, bot, bots, accent, onAnswerDuty, onClose }
         <DutyOfferCard
           offer={ask.offer}
           accent={accent}
-          onAnswer={onAnswerDuty && ((isAccepted, isReviewOn) => onAnswerDuty(ask.offer.offer, isAccepted, isReviewOn))}
+          onAnswer={(isAccepted, isReviewOn) => onAnswerDuty(ask.offer.offer, isAccepted, isReviewOn)}
         />
       )}
       {ask.kind === 'skill' && <SkillCard offer={ask.offer} bot={bot} bots={bots} />}
+      {ask.kind === 'question' && ask.question.task && (
+        <TaskOfferCard
+          key={ask.question.task.offer}
+          task={ask.question.task}
+          botId={bot.id}
+          bots={bots}
+          seq={decision.seq}
+        />
+      )}
     </Dialog>
   )
 }
@@ -70,7 +80,7 @@ function SkillCard({ offer, bot, bots }: { offer: SkillOffer; bot: Bot; bots: Bo
         offer={offer}
         botName={bot.name}
         forBot={forBot}
-        onAnswer={manager && ((names) => manager.answerSkillOffer(bot.id, offer.offer, names))}
+        onAnswer={(names) => manager.answerSkillOffer(bot.id, offer.offer, names)}
       />
     </div>
   )

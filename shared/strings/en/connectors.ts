@@ -67,7 +67,8 @@ export const connectors: Strings['connectors'] = {
     loginTip: (name) =>
       `Log in in browser opens ${name}'s authorization page and comes back here once you agree. Bots get only what you allow, and you can take it back any time in ${name}'s settings.`,
     localTip: 'This computer will run the command below, which needs Node.js:',
-    tokenTip: "The token is kept in the MCP config (mcp.json) in the app's folder.",
+    tokenTip:
+      'Headers and environment variables are encrypted with the MCP configuration. Keep tokens out of URLs and command arguments.',
     copy: 'Copy',
     download: (name) => `Download ${name}`,
     alreadyAdded: 'Already added',

@@ -40,7 +40,6 @@ export const app = {
     readOkrMode: '读取 OKR 模式失败',
     switchRoutine: '切换例行任务失败',
     switchReview: '切换每周复盘失败',
-    openFile: '打开文件失败',
     stopReply: '停止回复失败',
     stopTask: '停止任务失败',
     delete: '删除失败',

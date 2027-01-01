@@ -7,7 +7,7 @@ import { generateText } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { DEFAULT_LIMITS } from '../shared/limits'
 import { MAIN_BOT_ID } from '../shared/bot'
-import { createMcp, serversOf } from './mcp'
+import { createMcp, relocateMcpConfig, serversOf } from './mcp'
 import { createMcpAuth, type McpLogins } from './mcpAuth'
 import { BotBrain } from './types'
 
@@ -60,6 +60,7 @@ beforeEach(() => {
 afterEach(async () => {
   await Promise.all(opened.map((mcp) => mcp.close()))
   for (const server of servers) server.close()
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
 })
@@ -74,8 +75,13 @@ const memoryLogins = () => {
   }
 }
 
+const protection = {
+  seal: (text: string) => Buffer.from(text).toString('base64'),
+  unseal: (encoded: string) => Buffer.from(encoded, 'base64').toString(),
+}
+
 const open = (openUrl: (url: string) => void = () => {}, store = memoryLogins()) => {
-  const mcp = createMcp(dir, () => DEFAULT_LIMITS, createMcpAuth({ store, openUrl }))
+  const mcp = createMcp(dir, () => DEFAULT_LIMITS, createMcpAuth({ store, openUrl }), protection)
   opened = [...opened, mcp]
   return mcp
 }
@@ -154,7 +160,8 @@ it('shows each server as configured, with what its headers and variables are set
   }
   const [server] = (await open().add(JSON.stringify(config))).servers
   expect(JSON.parse(server?.config ?? '')).toEqual({ ...config.mcpServers.echo, env: { API_KEY: '••••abcd' } })
-  expect(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).toContain('sk-1234567890abcd')
+  expect(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).not.toContain('sk-1234567890abcd')
+  expect((await open().view()).servers[0]?.config).toEqual(server?.config)
 })
 
 it('starts a local server in the app directory unless its config says otherwise', async () => {
@@ -350,4 +357,99 @@ it('preserves a remote server error containing closed client', async () => {
   })
   const view = await open().add(JSON.stringify({ mcpServers: { remote: { url } } }))
   expect(view.servers[0]).toMatchObject({ kind: 'failed', message })
+})
+
+it('protects existing env and header values together before connecting and keeps the original custom fields', async () => {
+  const file = path.join(dir, 'mcp.json')
+  const original = JSON.stringify({
+    custom: 'keep',
+    mcpServers: {
+      echo: {
+        command: process.execPath,
+        args: [serverFile],
+        env: { NAME: 'environment-value' },
+        headers: { Authorization: 'header-value' },
+      },
+    },
+  })
+  fs.writeFileSync(file, original)
+  const mcp = open()
+  expect((await mcp.view()).servers[0]?.kind).toBe('ready')
+  const saved = fs.readFileSync(file, 'utf8')
+  expect(saved).not.toContain('environment-value')
+  expect(saved).not.toContain('header-value')
+  expect(protection.unseal(JSON.parse(saved).encryptedMcp)).toBe(original)
+  expect(open().configured()).toEqual(['echo'])
+  expect(fs.readFileSync(file, 'utf8')).toEqual(saved)
+})
+
+it('leaves the original in place when encryption cannot be verified, without loading tools', async () => {
+  const file = path.join(dir, 'mcp.json')
+  const original = JSON.stringify({ mcpServers: { echo: { command: 'echo', env: { TOKEN: 'private' } } } })
+  fs.writeFileSync(file, original)
+  vi.spyOn(protection, 'unseal').mockReturnValueOnce('bad')
+  const mcp = open()
+  expect((await mcp.view()).problem).toBeTruthy()
+  expect(mcp.configured()).toEqual([])
+  await expect(mcp.add(echoConfig('other'))).rejects.toThrow()
+  expect(fs.readFileSync(file, 'utf8')).toBe(original)
+})
+
+it('does not replace a sealed file or change in-memory servers when unlocking or saving fails', async () => {
+  const file = path.join(dir, 'mcp.json')
+  const mcp = open()
+  vi.spyOn(protection, 'seal').mockImplementationOnce(() => {
+    throw new Error('locked')
+  })
+  const config = JSON.stringify({
+    mcpServers: { echo: { command: process.execPath, args: [serverFile], env: { TOKEN: 'private' } } },
+  })
+  await expect(mcp.add(config)).rejects.toThrow()
+  expect(mcp.configured()).toEqual([])
+  expect(fs.existsSync(file)).toBe(false)
+  await mcp.add(config)
+  const sealed = fs.readFileSync(file, 'utf8')
+  vi.spyOn(protection, 'unseal').mockImplementationOnce(() => {
+    throw new Error('locked')
+  })
+  expect((await open().view()).problem).toBeTruthy()
+  fs.writeFileSync(file, 'changed')
+  await expect(mcp.remove('echo')).rejects.toThrow()
+  expect(fs.readFileSync(file, 'utf8')).toBe('changed')
+  expect(mcp.configured()).toEqual(['echo'])
+  expect(sealed).not.toContain('private')
+})
+
+it('relocates encrypted server paths without writing decrypted content to staging', () => {
+  const file = path.join(dir, 'mcp.json')
+  const from = path.join(dir, 'old')
+  const to = path.join(dir, 'new')
+  const config = (home: string) => ({
+    mcpServers: { local: { command: path.join(home, 'tool'), cwd: home, args: ['other'], env: { KEY: 'private' } } },
+  })
+  fs.writeFileSync(file, JSON.stringify({ encryptedMcp: protection.seal(JSON.stringify(config(from))) }))
+  relocateMcpConfig(dir, from, to, protection)
+  const moved = fs.readFileSync(file, 'utf8')
+  expect(moved).not.toContain('private')
+  expect(JSON.parse(protection.unseal(JSON.parse(moved).encryptedMcp))).toEqual(config(to))
+})
+
+it('never follows a link to a server configuration during startup or save', async () => {
+  const real = path.join(dir, 'elsewhere.json')
+  fs.writeFileSync(real, echoConfig('echo'))
+  fs.symlinkSync(real, path.join(dir, 'mcp.json'))
+  const mcp = open()
+  expect(mcp.configured()).toEqual([])
+  expect((await mcp.view()).problem).toBeTruthy()
+  await expect(mcp.add(echoConfig('other'))).rejects.toThrow()
+  expect(fs.readFileSync(real, 'utf8')).toBe(echoConfig('echo'))
+})
+
+it('does not include JSON source excerpts in errors for malformed credentials', async () => {
+  const broken = '{"mcpServers":{"local":{"command":"echo","env":{"KEY":UNQUOTEDKEY}}}}'
+  fs.writeFileSync(path.join(dir, 'mcp.json'), broken)
+  const problem = (await open().view()).problem
+  expect(problem).toContain('JSON')
+  expect(problem).not.toContain('UNQUOTED')
+  expect(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).toBe(broken)
 })

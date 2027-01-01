@@ -16,7 +16,7 @@ import { Switch } from '../ui/Switch'
 import { useNow } from '../ui/useNow'
 import { FlowLink } from './FlowLink'
 import { PanelCard, PanelEmpty, PanelSectionTitle } from './PanelCard'
-import { ModelTag } from './PanelModels'
+import { ModelTag } from './ModelTag'
 
 interface FeedTabProps {
   bot: Bot

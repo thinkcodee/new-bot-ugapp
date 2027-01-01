@@ -1,7 +1,7 @@
-import type { AppBridge, Entry, HarnessEvent, ReportReview } from '../shared/bridge'
+import type { AppBridge, Entry, HarnessEvent, HistoryPage, ReportReview } from '../shared/bridge'
 import { MAX_CREATED_BOTS } from '../shared/sidebar'
 import { strings } from '../shared/strings'
-import type { ThreadEvent } from './harnessState'
+import type { Thread, ThreadEvent } from './harnessState'
 import { ipcErrorMessage } from './ipcErrorMessage'
 
 const RECENT_CHATS = 4
@@ -10,6 +10,10 @@ const PREVIEW_ENTRIES = 32
 const PREVIEW_CHARS = 32_000
 
 interface Read {
+  history: AppBridge['history']
+  page?: AppBridge['historyPage']
+  beforeSeq?: number
+  reading?: Promise<boolean>
   size: number
   failed?: boolean
   pending?: {
@@ -54,52 +58,79 @@ export function createChatHistories(dispatch: (event: ThreadEvent) => void) {
     }
   }
 
+  function request(botId: string, read: Read, before?: number, full = false): Promise<boolean> {
+    const pending = {
+      deleted: new Set<number>(),
+      restored: new Set<number>(),
+      reviews: new Map<number, ReportReview>(),
+    }
+    read.pending = pending
+    const result = read.page && !full ? read.page(botId, before) : read.history(botId)
+    read.reading = result.then(
+      (data) => {
+        if (recent.get(botId) !== read) return false
+        read.reading = undefined
+        read.pending = undefined
+        const { entries, prior }: HistoryPage = Array.isArray(data) ? { entries: data } : data
+        if (prior && [...pending.deleted, ...pending.restored].some((seq) => seq < prior.beforeSeq))
+          return request(botId, read, before)
+        const visible =
+          pending.deleted.size || pending.restored.size
+            ? entries.filter(
+                (entry) =>
+                  !pending.deleted.has(entry.seq) && !(entry.kind === 'ask-ignored' && pending.restored.has(entry.ask)),
+              )
+            : entries
+        read.failed = false
+        read.beforeSeq = prior?.beforeSeq
+        if (before === undefined) read.size = 0
+        for (const entry of visible) read.size += entrySize(entry)
+        dispatch({ kind: 'loaded', botId, entries: visible, prior })
+        if (pending.reviews.size)
+          dispatch({ kind: 'routine-reviews', botId, reviews: Array.from(pending.reviews.values()) })
+        trim()
+        return true
+      },
+      (error) => {
+        if (recent.get(botId) !== read) return false
+        read.pending = undefined
+        read.reading = undefined
+        read.failed = before === undefined
+        trim()
+        dispatch({
+          kind: 'history-failed',
+          botId,
+          message: strings().app.failure(strings().app.failures.readChat, ipcErrorMessage(error)),
+        })
+        return false
+      },
+    )
+    return read.reading
+  }
+
+  async function earlier(botId: string, through?: number): Promise<boolean> {
+    const read = recent.get(botId)
+    if (!read) return false
+    if (read.reading) {
+      const loaded = await read.reading
+      if (!loaded || through === undefined) return loaded
+      return recent.get(botId) === read && earlier(botId, through)
+    }
+    if (read.beforeSeq === undefined || (through !== undefined && through >= read.beforeSeq)) return !read.failed
+    return request(botId, read, through === undefined ? read.beforeSeq : undefined, through !== undefined)
+  }
+
   return {
-    visit(botId: string, history: AppBridge['history']) {
+    earlier,
+    visit(botId: string, history: AppBridge['history'], page?: AppBridge['historyPage']) {
       active = botId
       const known = recent.get(botId)
       recent.delete(botId)
-      const read: Read = known ?? { size: 0 }
+      const read: Read = known ?? { size: 0, history, page }
       recent.set(botId, read)
       previews.delete(botId)
       trim()
-      if (known) return
-      const pending = {
-        deleted: new Set<number>(),
-        restored: new Set<number>(),
-        reviews: new Map<number, ReportReview>(),
-      }
-      read.pending = pending
-      history(botId).then(
-        (entries) => {
-          if (recent.get(botId) !== read) return
-          read.pending = undefined
-          const visible =
-            pending.deleted.size || pending.restored.size
-              ? entries.filter(
-                  (entry) =>
-                    !pending.deleted.has(entry.seq) &&
-                    !(entry.kind === 'ask-ignored' && pending.restored.has(entry.ask)),
-                )
-              : entries
-          for (const entry of visible) read.size += entrySize(entry)
-          dispatch({ kind: 'loaded', botId, entries: visible })
-          if (pending.reviews.size)
-            dispatch({ kind: 'routine-reviews', botId, reviews: Array.from(pending.reviews.values()) })
-          trim()
-        },
-        (error) => {
-          if (recent.get(botId) !== read) return
-          read.pending = undefined
-          read.failed = true
-          trim()
-          dispatch({
-            kind: 'error',
-            botId,
-            message: strings().app.failure(strings().app.failures.readChat, ipcErrorMessage(error)),
-          })
-        },
-      )
+      if (!known) void request(botId, read)
     },
     changed(event: Change) {
       const read = recent.get(event.botId)
@@ -110,11 +141,22 @@ export function createChatHistories(dispatch: (event: ThreadEvent) => void) {
           if (event.botId !== active) trim()
           return
         case 'deleted':
-          if (read?.pending) for (const seq of event.seqs) read.pending.deleted.add(seq)
+        case 'unignored': {
+          if (!read) return
+          const seqs = event.kind === 'deleted' ? event.seqs : [event.seq]
+          if (read.pending) {
+            const changed = event.kind === 'deleted' ? read.pending.deleted : read.pending.restored
+            for (const seq of seqs) changed.add(seq)
+          } else if (seqs.some((seq) => seq < (read.beforeSeq ?? 0))) {
+            // An edit outside the loaded window can change both the level and the pending decisions.
+            if (event.botId === active) void request(active, read, undefined, true)
+            else {
+              recent.delete(event.botId)
+              preview(event.botId)
+            }
+          }
           return
-        case 'unignored':
-          read?.pending?.restored.add(event.seq)
-          return
+        }
         case 'routine-reviews':
           if (read?.pending) for (const review of event.reviews) read.pending.reviews.set(review.replySeq, review)
           return
@@ -140,4 +182,8 @@ function entrySize(entry: Entry) {
   if ('text' in entry) return 96 + entry.text.length + ('quote' in entry && entry.quote ? entry.quote.text.length : 0)
   if (entry.kind === 'tool') return 96 + JSON.stringify(entry).length
   return 96
+}
+
+export function decisionEntries(thread: Thread) {
+  return thread.earlierDecisions?.length ? thread.earlierDecisions.concat(thread.entries) : thread.entries
 }

@@ -1,8 +1,32 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { MobileView } from '../shared/mobile'
 import type { AppBridge, HarnessEvent } from '../shared/bridge'
 
 // The only surface the page gets: no Node, no raw ipcRenderer.
 const bridge: AppBridge = {
+  mobileAccess:
+    process.platform === 'darwin'
+      ? {
+          read: () => ipcRenderer.invoke('app:mobileRead'),
+          setEnabled: (enabled) => ipcRenderer.invoke('app:mobileEnable', enabled),
+          invite: () => ipcRenderer.invoke('app:mobileInvite'),
+          inviteRemote: (id) => ipcRenderer.invoke('app:mobileInviteRemote', id),
+          grantRemotePermissions: (id, permissions) =>
+            ipcRenderer.invoke('app:mobileGrantRemotePermissions', id, permissions),
+          grantExecution: (id, botIds) => ipcRenderer.invoke('app:mobileGrantExecution', id, botIds),
+          setRemoteEnabled: (id, enabled) => ipcRenderer.invoke('app:mobileRemoteEnabled', id, enabled),
+          cancel: () => ipcRenderer.invoke('app:mobileCancel'),
+          answer: (requestId, approval) => ipcRenderer.invoke('app:mobileAnswer', requestId, approval),
+          restrict: (id, permissions, botIds) => ipcRenderer.invoke('app:mobileRestrict', id, permissions, botIds),
+          revoke: (id) => ipcRenderer.invoke('app:mobileRevoke', id),
+          subscribe: (callback) => {
+            const listener = (_event: IpcRendererEvent, view: MobileView) => callback(view)
+            ipcRenderer.on('mobile:changed', listener)
+            ipcRenderer.send('mobile:watch')
+            return () => ipcRenderer.removeListener('mobile:changed', listener)
+          },
+        }
+      : undefined,
   isMac: process.platform === 'darwin',
   getLanguage: () => ipcRenderer.invoke('app:getLanguage'),
   setLanguage: (language) => ipcRenderer.invoke('app:setLanguage', language),
@@ -20,6 +44,7 @@ const bridge: AppBridge = {
   deleteMiniApp: (botId, miniAppId, expected) => ipcRenderer.invoke('app:deleteMiniApp', botId, miniAppId, expected),
   miniAppHtml: (botId, miniAppId, version) => ipcRenderer.invoke('app:miniAppHtml', botId, miniAppId, version),
   history: (botId) => ipcRenderer.invoke('app:history', botId),
+  historyPage: (botId, before) => ipcRenderer.invoke('app:historyPage', botId, before),
   reviewRoutineReports: (botId, seqs) => ipcRenderer.invoke('app:reviewRoutineReports', botId, seqs),
   taskConclusion: (botId, resultSeq) => ipcRenderer.invoke('app:taskConclusion', botId, resultSeq),
   searchChats: (request) => ipcRenderer.invoke('app:searchChats', request),
@@ -49,6 +74,8 @@ const bridge: AppBridge = {
   amendTask: (botId, taskId, text, revision) => ipcRenderer.invoke('app:amendTask', botId, taskId, text, revision),
   taskProcess: (botId, taskId) => ipcRenderer.invoke('app:taskProcess', botId, taskId),
   answerSkillOffer: (botId, offer, names) => ipcRenderer.invoke('app:answerSkillOffer', botId, offer, names),
+  answerTaskOffer: (botId, seq, offer, isAccepted) =>
+    ipcRenderer.invoke('app:answerTaskOffer', botId, seq, offer, isAccepted),
   answerDutyOffer: (botId, offer, isAccepted, isReviewOn) =>
     ipcRenderer.invoke('app:answerDutyOffer', botId, offer, isAccepted, isReviewOn),
   setDutyReview: (botId, isOn) => ipcRenderer.invoke('app:setDutyReview', botId, isOn),
@@ -106,10 +133,6 @@ const bridge: AppBridge = {
   setModelPrice: (model, price) => ipcRenderer.invoke('app:setModelPrice', model, price),
   onboard: (choices) => ipcRenderer.invoke('app:onboard', choices),
   openRepository: () => ipcRenderer.invoke('app:openRepository'),
-  getDevices: () => ipcRenderer.invoke('app:getDevices'),
-  setLanAccess: (isOn) => ipcRenderer.invoke('app:setLanAccess', isOn),
-  removeDevice: (deviceId) => ipcRenderer.invoke('app:removeDevice', deviceId),
-  answerPairing: (requestId, code) => ipcRenderer.invoke('app:answerPairing', requestId, code),
   checkForUpdate: () => ipcRenderer.invoke('app:checkForUpdate'),
   installUpdate: () => ipcRenderer.invoke('app:installUpdate'),
   onEvent: (cb) => {

@@ -147,7 +147,7 @@ export function restoreMiniApp(context: MiniAppContext, id: string, version: num
 }
 
 /** Gone from the panel, its versions and data deleted from the library. */
-export function deleteMiniApp(context: MiniAppContext, id: string, expected?: MiniAppRevision) {
+export function deleteMiniApp(context: MiniAppContext, id: string, expected: MiniAppRevision) {
   checkMiniAppDeletion(miniAppOf(context.store, context.botId, id), expected)
   updateMiniApps(context, (apps) => apps.filter((each) => each.id !== id))
   fs.rmSync(context.workspace.resolve(miniAppFolder(id)), { recursive: true, force: true })

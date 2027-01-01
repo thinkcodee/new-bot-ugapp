@@ -13,6 +13,20 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0040] - 2027-01-01
+
+### 变更
+
+- **同步上游 NewBot 1.0.5 的设备体系**：引入新的 `src/devices/`（设备管理、邀请与配对向导）、`src/guide/`、`shared/mobile*.ts`、移动端协议文档以及上游的顶层检查与文案；移除上游已删除的 `electron/devices.ts`、`electron/lanServer.ts`、`electron/pairing.ts`、`shared/devices.ts` 等旧实现。
+- UGOS 仍走自己的 REST + SSE 协议（`shared/ugnasProtocol.ts`、`src/ugnas/ugnasWire.ts`），不依赖上游新增的 WebSocket 配对与 Flutter 手机 App 通道，因此 NAS 原生窗口的登录与鉴权行为不变。
+- 恢复并适配手机端 UI（`src/PhoneApp.tsx`、`src/sidebar/PhoneBotList.tsx` 及所需的 `src/remote/*` 视图组件）到 1.0.5 的接口，手机端「模型服务」设置入口与桌面端设置里的「NAS 与浏览器访问」页重新接回。
+- `VITE_UGNAS` 前端入口分支、`biome.json` 的 UGOS 覆盖规则、隐私与安全文档链接均按上游 1.0.5 的检查要求补齐。
+
+### 修复
+
+- **后端打包失败**：上游 1.0.5 把资料库预览改成 Electron 内本地打开，从 `electron/libraryResponses.ts` 删掉了 `libraryFileResponse`；UGOS 手机端仍通过 `/api/library/<path>` 取文件，打包时报 `MISSING_EXPORT`。该函数改为由 `ugnas/backend/libraryResponse.ts` 自行提供，不再改动或依赖上游文件。
+- 资料库文件响应沿用原有的沙箱 CSP 与「只能在电脑上打开」提示，避免迁移后放宽文件预览权限。
+
 ## [1.0.6.0039] - 2027-01-01
 
 ### 修复

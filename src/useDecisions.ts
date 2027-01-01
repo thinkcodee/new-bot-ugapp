@@ -1,10 +1,18 @@
 import { useMemo, useState } from 'react'
 import type { Entry } from '../shared/bridge'
 import { isSkillOfferFresh } from '../shared/skill'
-import { type Decision, pendingDecisions } from '../shared/decisions'
+import { type Decision, isTaskOfferFresh, pendingDecisions } from '../shared/decisions'
+import { decisionKey } from './decisionKey'
+import type { SendKey } from './preferences'
 import { useAutoDismiss } from './ui/useAutoDismiss'
 
 const UNDO_MS = 4000
+
+export interface AnswerDraft {
+  text: string
+  onChange: (text: string) => void
+  sendKey: SendKey
+}
 
 /** The asks of the open chat still waiting on the user, the one the island shows opened, and what the user does with them. */
 export interface Decisions {
@@ -12,6 +20,7 @@ export interface Decisions {
   shown: Decision | undefined // opened on the island; undefined while it rests
   ignored: Decision | undefined // the ask just ignored, while that can still be undone
   show: (seq: number | null) => void
+  answerDraft: (decision: Decision) => AnswerDraft
   answer: (seq: number, answer: string) => boolean // a question: sent as the user's reply quoting it; false: refused
   ignore: (seq: number) => void
   undoIgnore: () => void
@@ -21,6 +30,7 @@ interface Options {
   botId: string
   entries: Entry[]
   answering: number[]
+  answerDraft: Decisions['answerDraft']
   onReply: (text: string, quoteSeq: number) => boolean // false: refused, and the chat says why
   onIgnore: (seq: number, isIgnored: boolean) => Promise<boolean> // false: it failed, and the chat says why
 }
@@ -30,17 +40,19 @@ interface Options {
  * reaches the chat, and comes back if ignoring it fails; the island then shows the next one in line, or rests once none
  * is left.
  */
-export function useDecisions({ botId, entries, answering, onReply, onIgnore }: Options): Decisions {
+export function useDecisions({ botId, entries, answering, answerDraft, onReply, onIgnore }: Options): Decisions {
   const [opened, setOpened] = useState<{ botId: string; seq: number } | null>(null)
   const [hidden, setHidden] = useState<string[]>([]) // botId#seq of ignores awaiting confirmation
-  const [ignoring, setIgnoring] = useState<{ id: number; botId: string; decision: Decision }>()
+  const [ignoring, setIgnoring] = useState<{ id: number; botId: string; decision: Decision; text: string }>()
   useAutoDismiss(ignoring?.id, UNDO_MS, () => setIgnoring(undefined))
-  const refOf = (seq: number) => `${botId}#${seq}`
   const candidates = useMemo(() => pendingDecisions(entries, Date.now()), [entries])
   const now = Date.now()
   const pending = candidates.filter(
     ({ seq, at, ask }) =>
-      !answering.includes(seq) && !hidden.includes(refOf(seq)) && (ask.kind !== 'skill' || isSkillOfferFresh(at, now)),
+      !answering.includes(seq) &&
+      !hidden.includes(decisionKey(botId, seq)) &&
+      (ask.kind !== 'skill' || isSkillOfferFresh(at, now)) &&
+      (ask.kind !== 'question' || !ask.question.task || isTaskOfferFresh(at, now)),
   )
   const shown = opened?.botId === botId ? pending.find(({ seq }) => seq === opened.seq) : undefined
 
@@ -53,6 +65,7 @@ export function useDecisions({ botId, entries, answering, onReply, onIgnore }: O
   return {
     pending,
     shown,
+    answerDraft,
     ignored: ignoring?.botId === botId ? ignoring.decision : undefined,
     show: (seq) => setOpened(seq === null ? null : { botId, seq }),
     answer(seq, answer) {
@@ -63,10 +76,10 @@ export function useDecisions({ botId, entries, answering, onReply, onIgnore }: O
     ignore(seq) {
       const decision = pending.find((candidate) => candidate.seq === seq)
       if (!decision) return
-      const ref = refOf(seq)
+      const ref = decisionKey(botId, seq)
       setHidden((current) => [...current, ref])
       advance(seq)
-      setIgnoring({ id: Date.now(), botId, decision })
+      setIgnoring({ id: Date.now(), botId, decision, text: answerDraft(decision).text })
       void onIgnore(seq, true).then((isDone) => {
         setHidden((current) => current.filter((each) => each !== ref))
         if (!isDone) setIgnoring(undefined)
@@ -75,12 +88,11 @@ export function useDecisions({ botId, entries, answering, onReply, onIgnore }: O
     undoIgnore() {
       if (ignoring?.botId !== botId) return
       const { seq } = ignoring.decision
-      const ref = refOf(seq)
-      setHidden((current) => current.filter((each) => each !== ref))
-      setOpened({ botId, seq })
       setIgnoring(undefined)
       void onIgnore(seq, false).then((isDone) => {
-        if (!isDone) setHidden((current) => [...current, ref])
+        if (!isDone) return
+        if (ignoring.text) answerDraft(ignoring.decision).onChange(ignoring.text)
+        setOpened((current) => (current === opened ? { botId, seq } : current))
       })
     },
   }

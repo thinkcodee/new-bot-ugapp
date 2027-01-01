@@ -345,3 +345,101 @@ it('discards a cached table if the reply is rewritten or turns into fenced code'
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getByRole('code')).toHaveTextContent('| 城市 | 数量 |')
 })
+
+const CHART_ROW = { label: '首字延迟', unit: 'ms', value: 680, min: 0, max: 1000, low: 0, high: 500 }
+const CHART_JSON = JSON.stringify({ kind: 'range', rows: [CHART_ROW] })
+const CHART_OPEN = '```nb-chart\n' + CHART_JSON
+const CHART_BLOCK = CHART_OPEN + '\n```'
+
+it('places a range figure between the conclusion and the next step', () => {
+  render(<Markdown text={`**响应慢了**\n\n${CHART_BLOCK}\n\n检查网络。`} />)
+  expect(screen.getByRole('figure')).toHaveTextContent('首字延迟')
+  expect(screen.getByText('响应慢了')).toBeVisible()
+  expect(screen.getByText('检查网络。')).toBeVisible()
+  expect(screen.queryByRole('code')).toBeNull()
+})
+
+it('recognizes a top-level chart after Markdown fence indentation', () => {
+  const text = CHART_BLOCK.split('\n')
+    .map((line) => '   ' + line)
+    .join('\n')
+  render(<Markdown text={'延迟偏高。\n\n' + text} />)
+  expect(screen.getByRole('meter', { name: '首字延迟' })).toBeVisible()
+})
+
+it('waits for the explicit closing fence before drawing a streamed chart after a long table', () => {
+  const prefix = TABLE_HEADER + FULL_ROWS
+  const view = render(<StreamingMarkdown text={prefix} />)
+  view.rerender(<StreamingMarkdown text={prefix + '\n' + CHART_OPEN} />)
+  expect(screen.getByRole('status')).toHaveTextContent('正在绘图')
+  expect(screen.queryByRole('figure')).toBeNull()
+  expect(screen.queryByRole('code')).toBeNull()
+  view.rerender(<StreamingMarkdown text={prefix + '\n' + CHART_BLOCK} />)
+  expect(screen.getByRole('table')).toBeVisible()
+  expect(screen.getByRole('figure')).toBeVisible()
+})
+
+it.each([
+  CHART_OPEN,
+  CHART_BLOCK.replace('nb-chart', 'json'),
+  CHART_BLOCK.replace('680', '-90'),
+  '````md\n' + CHART_BLOCK + '\n````',
+  '> ' + CHART_BLOCK.replaceAll('\n', '\n> '),
+])('keeps a truncated, ordinary, invalid or nested block readable as code (%#)', (text) => {
+  render(<Markdown text={text} />)
+  expect(screen.queryByRole('figure')).toBeNull()
+  expect(screen.getByRole('code')).toHaveTextContent('首字延迟')
+})
+
+it('shows highlighted text for a matching value inside a chart', () => {
+  render(<Markdown text={CHART_BLOCK} highlight="680" />)
+  expect(screen.getByText('680', { selector: 'mark' })).toBeVisible()
+})
+
+it('can locate the outer limit of a chart scale by its original digits', () => {
+  render(<Markdown text={CHART_BLOCK} highlight="1000" />)
+  expect(screen.getByText('1000', { selector: 'mark' })).toBeVisible()
+})
+
+it('opens matching data without repeating the chart and restores the visual on demand', async () => {
+  const user = userEvent.setup()
+  render(<Markdown text={CHART_BLOCK} highlight="首字延迟" />)
+  expect(screen.queryByRole('meter')).toBeNull()
+  await user.click(screen.getByRole('button', { name: '查看图表' }))
+  expect(screen.getByRole('meter')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '查看图表数据' }))
+  expect(screen.getByText('首字延迟', { selector: 'mark' })).toBeVisible()
+})
+
+it('keeps a selected day when prose continues streaming after the figure', async () => {
+  const text =
+    '```nb-chart\n' +
+    JSON.stringify({
+      kind: 'trend',
+      title: '流量',
+      unit: 'GB',
+      points: [
+        { label: 'A', value: 1 },
+        { label: 'B', value: 2 },
+      ],
+    }) +
+    '\n```'
+  const view = render(<StreamingMarkdown text={text} />)
+  const first = screen.getByRole('button', { name: /A · 1 GB/ })
+  await userEvent.setup().click(first)
+  view.rerender(<StreamingMarkdown text={text + '\n\n新的结论'} />)
+  expect(first).toHaveAttribute('aria-pressed', 'true')
+  expect(first).toBeVisible()
+})
+
+it('displays chart labels strictly as text', () => {
+  render(<Markdown text={CHART_BLOCK.replace('首字延迟', '<button>go')} />)
+  expect(screen.getByText('<button>go')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'go' })).toBeNull()
+})
+
+it('draws at most one chart and keeps any extra block available as code', () => {
+  render(<Markdown text={CHART_BLOCK + '\n\n' + CHART_BLOCK} />)
+  expect(screen.getAllByRole('figure')).toHaveLength(1)
+  expect(screen.getByRole('code')).toHaveTextContent(CHART_JSON)
+})

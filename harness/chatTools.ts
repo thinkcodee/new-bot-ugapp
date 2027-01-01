@@ -1,8 +1,8 @@
 import { tool } from 'ai'
 import { z } from 'zod'
 import { BOT_NAME_MAX, MAIN_BOT_ID, newBotId, PALETTE, PICKER_SHAPES, type SectionByName } from '../shared/bot'
-import { type HarnessEvent, canControlTask, TaskAmendment } from '../shared/bridge'
-import { MAX_ANSWERS, ReplacedQuestions } from '../shared/decisions'
+import { type Entry, type HarnessEvent, canControlTask, TaskAmendment } from '../shared/bridge'
+import { type Decision, MAX_ANSWERS, ReplacedQuestions, TaskOffer } from '../shared/decisions'
 import type { Limits } from '../shared/limits'
 import type { FlowSaved } from '../shared/flow'
 import { newId } from '../shared/newId'
@@ -19,13 +19,18 @@ import type { collaborationIntent } from './collaborationIntent'
 import { checkFlow, NewFlow, patchFlow, updateFlows } from './flows'
 import { miniAppOf } from './miniApps'
 import { checkModel } from './modelTools'
-import { NewRoutine, patchRoutine, updateRoutines } from './routines'
+import { addRoutine, NewRoutine, patchRoutine } from './routines'
 import type { ModelChoices } from './runModel'
 import type { Store } from './store'
 import type { TaskControl } from './taskControl'
+import { checkTaskTarget, taskApproval, taskOffer } from './taskOffer'
+import { hasActiveTaskAction, sameTaskAction, type TaskAction } from './sameTaskAction'
+import { taskInstruction } from './taskTranscript'
+import { taskTargets } from './taskEvidence'
 import type { TaskRunner } from './tasks'
 import { checkOwner } from './checkOwner'
 import { welcome } from './duty'
+import { dutyRequest } from './dutyTools'
 import { line, MODEL_INPUT, OptionalId } from './toolInputs'
 import type { Fact, Task } from './types'
 import { strings } from '../shared/strings'
@@ -57,6 +62,8 @@ interface ChatContext {
   control?: TaskControl
   isCurrent: () => boolean
   delegated: Task[]
+  inputs: Entry[]
+  pending: Decision[]
   intent?: ReturnType<typeof collaborationIntent>
 }
 
@@ -71,6 +78,8 @@ export function chatTools({
   control,
   isCurrent,
   delegated,
+  inputs,
+  pending: initial,
   intent,
 }: ChatContext) {
   const { maxFacts, maxRoutines, maxFlows } = limits
@@ -81,8 +90,21 @@ export function chatTools({
     if (current && current.updatedAt !== flowVersions.get(id))
       throw new Error('本轮对话开始后这个流程有了新版本。请结束这一轮，下轮读到最新流程后再改。')
   }
-  const started: string[] = []
+  const started: { id: string; action: TaskAction }[] = []
+  let needsApproval = false
+  let hasOffered = false
   const missingTaskBot = `未创建任务。必须填写 botId。请核对执行者后重试，派给其他 Bot 填对方的 id，自己执行才填「${botId}」。`
+  const TaskInput = z.strictObject({
+    title: TaskOffer.shape.title.describe('显示在面板上的短名字，如“五仓库日报”'),
+    brief: TaskOffer.shape.brief.describe('任务看不到这段聊天：写清目标、已知信息（附相关 ref）、约束、产出形式'),
+    botId: z
+      .string(missingTaskBot)
+      .trim()
+      .min(1, missingTaskBot)
+      .describe(`执行任务的 Bot 的 id，每次必填。派给其他 Bot 填对方的 id，自己执行填「${botId}」。`),
+    flowId: OptionalId.describe('按你的流程做时填流程 id，botId 填自己的 id。'),
+    evidence: TaskOffer.shape.evidence.describe('有明确文件、工具或 GitHub 交付目标时，填入需要核对的实际结果。'),
+  })
   function activeTask(taskId: string) {
     const task = store.task(taskId)
     if (
@@ -104,7 +126,7 @@ export function chatTools({
   return {
     ask_user: tool({
       description:
-        '要用户拿主意时用：在几个做法里选一个，或者同意了你才能做的事（存流程、让 Bot 离职、要不要补跑……）。问题和选项会放在聊天顶上的灵动岛里。用户点选、手打唯一匹配的选项或点问题旁的回复，消息都会引用该问题。用户换话题、回复别的问题或点「忽略」都不表示同意；分不清他在回答哪件事时，先问清楚。',
+        '请用户拿主意。一般问题填 answers，可选项或回复。要同意才执行的后台任务必须填 task，系统会展示完整任务，只在用户点同意时自动创建一次，不可另调 start_task。',
       inputSchema: z.object({
         question: line(120).describe(
           '一句话的问题，如「今早的日报没跑成，现在补一次吗？」；来龙去脉写在回复里，不写在这',
@@ -116,20 +138,44 @@ export function chatTools({
           .array(line(24))
           .min(2)
           .max(MAX_ANSWERS)
-          .describe(
-            '用户能点的回答，每个几个字，就是用户替你说出的话，如「现在补一次」「不补，记进缺口」；你建议的放第一个',
-          ),
+          .optional()
+          .describe('普通问题必填，每个几个字，建议的放第一个。执行授权不用填。'),
+        task: z
+          .preprocess((value) => {
+            if (value !== undefined) needsApproval = true
+            return value
+          }, TaskInput.optional())
+          .describe('需授权时才填，写清全部动作、范围和约束。'),
       }),
-      execute: async ({ question, answers, replaces }) => {
-        const pending = store.decisions(botId).filter(({ ask }) => ask.kind === 'question')
-        if (pending.length && !replaces)
+      execute: async ({ question, answers, replaces, task }) => {
+        const pending = store.decisions(botId)
+        const questions = pending.filter(({ ask }) => ask.kind === 'question' && !ask.question.task)
+        if (questions.length && !replaces)
           throw new Error('还有待回答的问题。请重试，replaces 填上同一件事的旧题编号，独立的新问题填 []。')
         if (replaces?.length) {
           if (!isCurrent()) throw new Error('这一轮已停止或有新消息，未替换问题。请结束这一轮。')
-          const open = new Set(pending.map(({ seq }) => seq))
+          const open = new Set(questions.map(({ seq }) => seq))
           if (replaces.some((seq) => !open.has(seq)))
             throw new Error('replaces 只能填本聊天中仍待回答的问题编号。请核对后重试，未替换任何问题。')
         }
+        if (task) {
+          if (control || intent || (!bot().duty.version && dutyRequest(inputs)) || !isCurrent())
+            throw new Error('这一轮不能申请执行授权。请先处理当前要求。')
+          if (hasOffered || started.length || pending.some(({ ask }) => ask.kind === 'question' && ask.question.task))
+            throw new Error('任务或执行申请已存在，不要重复申请。')
+          if (task.flowId) checkFlowVersion(task.flowId)
+          const offer = taskOffer(store, botId, inputs, task)
+          const { approve, decline } = strings().harness.tasks
+          hasOffered = true
+          return {
+            question,
+            answers: [approve, decline],
+            task: offer,
+            ...(replaces?.length ? { replaces } : {}),
+            note: '已展示执行申请，尚未创建任务。只有用户点击同意才会自动创建，请结束这一轮，不要再开任务。',
+          }
+        }
+        if (!answers) throw new Error('普通问题需要在 answers 提供至少两个选项。')
         return {
           question,
           answers,
@@ -241,10 +287,7 @@ export function chatTools({
         if (input.flowId) checkFlow(store, botId, input.flowId)
         if (input.model) await checkModel(models, input.model)
         const id = newId('r')
-        updateRoutines(store, emit, botId, (routines) => {
-          if (routines.length >= maxRoutines) throw new Error(`最多 ${maxRoutines} 个例行任务，先删掉不用的`)
-          return [...routines, { ...input, id, isEnabled: true }]
-        })
+        addRoutine(store, emit, botId, { ...input, id, isEnabled: true }, maxRoutines)
         return { id }
       },
     }),
@@ -315,46 +358,67 @@ export function chatTools({
       description:
         '现在执行一次。长期流程交接用 request_flow_change，等条件再执行用 request_follow_up。开一个后台任务：它带着职责和记忆、用读写文件和上网的工具独立做完，做完你会收到它交回的结论，再告诉用户。开完立即返回，不用等它做完。任务里不能记忆、建 Bot、管例行任务或流程、再开任务，派给别的 Bot 也一样：这些只能由那个 Bot 在它自己的聊天里做。',
       inputSchema: z.object({
-        title: z.string().trim().min(1).max(40).describe('显示在面板上的短名字，如“五仓库日报”'),
-        brief: z
-          .string()
-          .trim()
-          .min(1)
-          .max(4000)
-          .describe('任务看不到这段聊天：写清目标、已知信息（附相关 ref）、约束、产出形式'),
-        botId: z
-          .string(missingTaskBot)
-          .trim()
-          .min(1, missingTaskBot)
-          .describe(`执行任务的 Bot 的 id，每次必填。派给其他 Bot 填对方的 id，自己执行填「${botId}」。`),
-        flowId: OptionalId.describe('按你的流程做时填流程 id，botId 填自己的 id。'),
+        ...TaskInput.shape,
         miniAppId: OptionalId.describe(
           '改你的小程序页面或数据时填小程序 id，botId 填自己的 id。新建时省略 miniAppId。',
         ),
         model: MODEL_INPUT,
       }),
-      execute: async ({ title, brief, botId: runAs, flowId, miniAppId, model }) => {
-        if (!store.get().roster.includes(runAs)) throw new Error(`没有 id 为 ${runAs} 的 Bot`)
+      execute: async ({ title, brief, botId: runAs, flowId, miniAppId, model, evidence }) => {
+        checkTaskTarget(store, botId, runAs, flowId)
         if (intent?.blocksTask(runAs, brief)) throw new Error(intent.reminder)
-        if (flowId && runAs !== botId)
-          throw new Error(`只有你自己能按你的流程做。填了 flowId 时，botId 必须是「${botId}」。`)
         if (miniAppId && runAs !== botId)
           throw new Error(`只有你自己能改你的小程序。填了 miniAppId 时，botId 必须是「${botId}」。`)
-        if (flowId) checkFlow(store, botId, flowId)
         if (miniAppId) miniAppOf(store, botId, miniAppId)
         if (model) await checkModel(models, model)
         if (
           !isCurrent() ||
-          started.some((id) => {
+          inputs.some((entry) => store.wasDeleted(botId, entry.seq)) ||
+          started.some(({ id }) => {
             const task = store.task(id)
             return task?.isStopRequested || task?.status === 'stopped'
           })
         )
           throw new Error('用户已叫停或有新消息。未创建任务，请结束这一轮，等读到新要求再决定。')
         if (control) throw new Error('这一轮用户要更正或停下任务，不要另开任务。')
-        const source = { kind: 'chat' } as const
-        const task = tasks.start({ botId: runAs, requestedBy: botId, source, title, brief, flowId, miniAppId, model })
-        started.push(task.id)
+        const results = inputs.filter((input) => input.kind === 'task-result')
+        const originals = results.map((result) => store.task(result.taskId))
+        const request = inputs.length === 1 && inputs[0].kind === 'user' ? inputs[0].text : undefined
+        const action = {
+          botId: runAs,
+          brief,
+          flowId,
+          miniAppId,
+          evidence: taskTargets(brief, evidence, request),
+          model,
+        }
+        if (results.length) {
+          if (inputs.length === results.length && results.some((result) => result.status === 'failed'))
+            throw new Error('任务未确认完成，请报告结果，未收到新的用户指令时不要重试。')
+          for (const original of originals) {
+            if (!original) continue
+            const instruction = taskInstruction(store, original.id)
+            if (instruction && sameTaskAction(action, { ...original, brief: instruction }))
+              throw new Error('已收到这个任务的结果，请报告实际状态，不要重复执行。')
+          }
+        }
+        const hasProtectedResult = originals.some((task) => task?.approvalSeq) || Boolean(store.pendingPreflight(botId))
+        const approval = taskApproval(initial, inputs, botId, { ...action, title }, hasProtectedResult)
+        if (needsApproval || hasOffered || approval === 'before')
+          return { needsApproval: true, note: '未创建任务。请用 ask_user.task 展示完整执行范围，由用户点卡片确认。' }
+        const existing = started.find((item) => sameTaskAction(action, item.action))
+        if (existing)
+          return { existingTaskId: existing.id, note: '本轮已经创建了这一任务。未重复执行，直接使用原任务回执。' }
+        if (hasActiveTaskAction(store, botId, action))
+          return { alreadyActive: true, note: strings().harness.chat.taskAlreadyActive }
+        const task = tasks.start({
+          ...action,
+          requestedBy: botId,
+          source: { kind: 'chat' },
+          title,
+          ...(approval && { isFollowUpApprovalRequired: true as const, preflightSeq: approval }),
+        })
+        started.push({ id: task.id, action })
         return { taskId: task.id, status: task.status }
       },
     }),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ReportWork } from '../shared/mobileSession'
 import { NewBot } from '../shared/bot'
 import { type Entry, TaskAmendment, TaskStatus } from '../shared/bridge'
 import { Duty, dutyOf } from '../shared/duty'
@@ -8,6 +9,7 @@ import { listOf } from '../shared/listOf'
 import { MiniApp } from '../shared/miniApp'
 import { ModelChoice } from '../shared/modelServices'
 import { Skill } from '../shared/skill'
+import { TaskEvidence } from '../shared/taskEvidence'
 import { TaskAgent } from '../shared/taskProcess'
 import type { TokenCounts } from '../shared/usage'
 import { Routine } from './routines'
@@ -64,6 +66,14 @@ export const HarnessState = z.object({
 export type HarnessState = z.infer<typeof HarnessState>
 
 export const Task = z.object({
+  approvalSeq: z.number().int().positive().optional(),
+  isFollowUpApprovalRequired: z.literal(true).optional(),
+  preflightSeq: z.number().int().positive().optional(),
+  evidence: TaskEvidence.optional(),
+  mobileGrant: z.uuid().optional(),
+  mobileReport: ReportWork.optional(),
+  mobileEvidence: z.string().max(32000).optional(),
+  mobileRecipient: z.string().optional(),
   id: z.string(),
   botId: z.string(),
   requestedBy: z.string(),
@@ -91,6 +101,21 @@ export const Task = z.object({
   model: ModelChoice.optional().catch(undefined), // its own, else its flow's, else its bot's task model, when it started; undefined: the main model
 })
 export type Task = z.infer<typeof Task>
+export type NewTask = Pick<
+  Task,
+  | 'botId'
+  | 'requestedBy'
+  | 'source'
+  | 'title'
+  | 'flowId'
+  | 'miniAppId'
+  | 'model'
+  | 'evidence'
+  | 'isFollowUpApprovalRequired'
+  | 'preflightSeq'
+> & {
+  brief: string
+}
 
 type WithoutStamp<T> = T extends unknown ? Omit<T, 'seq' | 'at'> : never // distributes over the union
 export type EntryInput = WithoutStamp<Entry>

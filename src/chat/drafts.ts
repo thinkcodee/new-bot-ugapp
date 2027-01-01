@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { Quote } from '../../shared/bridge'
+import type { Entry, Quote } from '../../shared/bridge'
+import { askOf, type Decision } from '../../shared/decisions'
+import { decisionKey } from '../decisionKey'
 
 /** What is written to one bot and not sent yet; each bot keeps its own while another is open or the chat is closed. */
 interface DraftContent {
@@ -21,14 +23,43 @@ export type Drafts = ReturnType<typeof createDrafts>
 const EMPTY_DRAFT: Draft = { text: '', files: [], quote: null, fills: 0, saved: [] }
 
 /**
- * Every bot's draft, kept above the chat so that closing the chat, as a phone does on its list, keeps it; outside React
+ * Every bot's draft, kept above the chat so that closing the chat keeps it; outside React
  * state, and typed text tells no one: the box shows it already, and the chat reads it only when it puts a box up, so a
  * keystroke renders nothing around the box.
  */
 export function createDrafts() {
   let drafts: Record<string, Draft> = {}
   const listeners = new Set<() => void>()
-  return {
+  const answers = new Map<string, DraftContent>()
+  const store = {
+    answer(botId: string, { seq, ask }: Decision) {
+      const key = decisionKey(botId, seq)
+      const quote = ask.kind === 'question' && { seq, text: ask.question.question }
+      return {
+        text: answers.get(key)?.text ?? '',
+        onChange(text: string) {
+          if (text && quote) answers.set(key, { text, files: [], quote })
+          else answers.delete(key)
+        },
+      }
+    },
+    recorded(botId: string, entry: Entry) {
+      if (!answers.size) return
+      if (entry.kind === 'user' && entry.quote) answers.delete(decisionKey(botId, entry.quote.seq))
+      if (entry.kind === 'ask-ignored') {
+        if (entry.isAutomatic) keepAnswer(botId, entry.ask)
+        else answers.delete(decisionKey(botId, entry.ask))
+      }
+      if (entry.kind === 'tool' && entry.name === 'ask_user') {
+        const ask = askOf(entry)
+        if (ask?.kind === 'question') {
+          for (const seq of ask.question.replaces ?? []) if (seq < entry.seq) keepAnswer(botId, seq)
+        }
+      }
+    },
+    dropAnswers(botId: string, seqs: number[]) {
+      for (const seq of seqs) answers.delete(decisionKey(botId, seq))
+    },
     of: (botId: string) => drafts[botId] ?? EMPTY_DRAFT,
     edit(botId: string, change: DraftChange) {
       const current = drafts[botId] ?? EMPTY_DRAFT
@@ -50,6 +81,14 @@ export function createDrafts() {
         listeners.delete(listener)
       }
     },
+  }
+  return store
+
+  function keepAnswer(botId: string, seq: number) {
+    const key = decisionKey(botId, seq)
+    const reply = answers.get(key)
+    answers.delete(key)
+    if (reply?.text.trim()) store.edit(botId, ({ saved }) => ({ saved: [reply, ...saved] }))
   }
 }
 

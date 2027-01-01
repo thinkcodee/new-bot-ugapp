@@ -5,6 +5,14 @@ import { ServiceList } from './ServiceList'
 
 afterEach(cleanup)
 
+it.each(['Kimi Code', '开放平台'])('finds the same Kimi service by %s', async (query) => {
+  const onPick = vi.fn()
+  render(<ServiceList connected={[]} onPick={onPick} onClose={() => {}} />)
+  await userEvent.type(screen.getByRole('searchbox'), query)
+  await userEvent.click(screen.getByRole('button', { name: /^Kimi/ }))
+  expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ id: 'kimi' }))
+})
+
 it.each(['中转', 'Responses', '/messages'])('finds the custom endpoint by %s', async (query) => {
   render(<ServiceList connected={['custom']} onPick={() => {}} onClose={() => {}} />)
   await userEvent.type(screen.getByRole('searchbox'), query)

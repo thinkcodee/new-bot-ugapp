@@ -2,12 +2,13 @@ import { z } from 'zod'
 import { BotId } from './bot'
 import { Flow } from './flow'
 
+export const GitHubRelease = z.object({
+  repository: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9\x2d]{0,38}\/[a-zA-Z0-9_\x2d][a-zA-Z0-9_.\x2d]{0,99}$/),
+  tag: z.string().regex(/^[a-zA-Z0-9_\x2d][a-zA-Z0-9_.+\x2d]{0,119}$/),
+})
+
 export const FollowUpCondition = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('github-release'),
-    repository: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9\x2d]{0,38}\/[a-zA-Z0-9_\x2d][a-zA-Z0-9_.\x2d]{0,99}$/),
-    tag: z.string().regex(/^[a-zA-Z0-9_\x2d][a-zA-Z0-9_.+\x2d]{0,119}$/),
-  }),
+  GitHubRelease.extend({ kind: z.literal('github-release') }),
   z.object({ kind: z.literal('time'), at: z.number().int().positive().max(8640000000000000) }),
   z.object({ kind: z.literal('task'), taskId: z.string().min(1).max(100) }),
 ])

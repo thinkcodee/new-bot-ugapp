@@ -229,7 +229,7 @@ export const backup: Strings['backup'] = {
     elsewhere: 'Backed up on another computer? Connect that place under Add cloud backup first.',
     confirmTitle: (when) => `Restore to ${when}?`,
     confirmBody:
-      'All current data is replaced by this backup. The current data is not deleted: it is renamed and kept beside the data folder, with before-import in its name. The app reopens afterwards.',
+      'This backup replaces all current data. The original data is renamed and kept beside the data folder, with before-import in its name. Paired phones will lose access until you pair them again. The app reopens afterwards.',
     keysNotIncluded:
       'Model accounts and API keys are not in backups: on a new computer, connect them again under Model services.',
     restore: 'Restore and restart',

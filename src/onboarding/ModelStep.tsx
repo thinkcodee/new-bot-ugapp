@@ -5,6 +5,7 @@ import {
   ACCOUNT_NAME_MAX,
   accountProtocol,
   type AccountView,
+  kimiPlatformAt,
   modelBaseFor,
   ModelBaseURL,
   type ModelProtocol,
@@ -367,10 +368,11 @@ function savedAccount(matches: AccountView[], preferredId?: string, protocol?: M
 function serviceAt(baseURL: string | undefined, protocol?: ModelProtocol) {
   if (!baseURL) return SERVICES.custom
   const url = new URL(baseURL)
-  const service =
-    url.origin === SERVICES.deepseek.baseURL
-      ? SERVICES.deepseek
-      : Object.values(SERVICES).find((candidate) => candidate.baseURL === url.href)
+  const service = Object.values(SERVICES).find((candidate) => {
+    if (candidate.id === 'deepseek') return candidate.baseURL === url.origin
+    if (candidate.id === 'kimi') return kimiPlatformAt(url.href) !== undefined
+    return candidate.baseURL === url.href
+  })
   if (!service || (protocol && accountProtocol({ id: null, service: service.id, baseURL }) !== protocol))
     return SERVICES.custom
   return service

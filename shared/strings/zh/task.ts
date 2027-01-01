@@ -128,7 +128,6 @@ export const task = {
     pending: '等待送达',
     delivered: '已送达任务',
     missed: '未送达',
-    desktop: '请在电脑上确认更正。',
   },
   footer: {
     deadline: (at: string) => `最晚 ${at} 停下`,

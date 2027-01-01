@@ -3,6 +3,7 @@ import { APICallError, simulateReadableStream, tool } from 'ai'
 import { MockLanguageModelV4 } from 'ai/test'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { strings } from '../shared/strings'
 import { createStore } from './store'
 import { runTurn } from './turn'
 
@@ -24,6 +25,39 @@ function setup(model: MockLanguageModelV4) {
     onTrace: () => {},
   }
 }
+
+it('keeps a split invented receipt out of the stream before writing the correction', async () => {
+  const id = 'tmyb9xxqrzp4xx'
+  const words = ['同意收到。', '任务 `', id.slice(0, 4), id.slice(4), '` 已开。']
+  const options = setup(
+    new MockLanguageModelV4({
+      doStream: {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: 'stream-start', warnings: [] },
+            { type: 'text-start', id: 't' },
+            ...words.map((delta) => ({ type: 'text-delta' as const, id: 't', delta })),
+            { type: 'text-end', id: 't' },
+            {
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: undefined },
+              usage: {
+                inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
+                outputTokens: { total: 1, text: 1, reasoning: undefined },
+              },
+            },
+          ],
+        }),
+      },
+    }),
+  )
+  const preview = vi.fn()
+  await runTurn({ ...options, onStreaming: preview })
+  expect(preview).toHaveBeenCalledWith(words[0])
+  expect(JSON.stringify(preview.mock.calls)).not.toContain(id)
+  expect(options.store.lastEntry('writer')).toMatchObject({ kind: 'bot', text: strings().harness.chat.taskNotStarted })
+  options.store.close()
+})
 
 it('keeps the raw service error out of the debug trace and logs', async () => {
   const error = new APICallError({

@@ -1,7 +1,7 @@
 {
   "name": "new-bot",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "A team of AI assistants on your desktop: the main bot takes the work and hands it out, every other bot owns one job",
   "author": {
     "name": "Zhu Kunpeng",
@@ -26,6 +26,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "bench": "vitest bench --run --reporter=verbose --no-file-parallelism",
+    "perf": "node scripts/performance/run.mjs",
     "check": "biome check && tsc -b && vitest run",
     "app": "node scripts/dev.mjs",
     "app:prod": "vite build && vite build -c vite.electron.config.ts && electron .",
@@ -75,5 +76,10 @@
     "electron@45.3.4": true
   },
   "main": "dist-electron/main.cjs",
-  "desktopName": "nengyong-bot.desktop"
+  "desktopName": "nengyong-bot.desktop",
+  "overrides": {
+    "semver@7": "^7.8.6",
+    "minimatch@>=7": "^11.0.8",
+    "tar@7": "^8.2.3"
+  }
 }

@@ -6,7 +6,7 @@ export function RemovedPage() {
   return (
     <main className="flex h-dvh flex-col items-center justify-center gap-3 px-9 text-center">
       <span className="grid size-16 place-items-center rounded-full bg-muted text-white">
-        <Icon name="phone" size={28} />
+        <Icon name="devices" size={28} />
       </span>
       <h1 className="text-xl font-semibold">{strings().remote.removed}</h1>
       <p className="text-md text-soft">{strings().remote.removedHint}</p>

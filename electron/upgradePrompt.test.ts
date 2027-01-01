@@ -21,6 +21,7 @@ vi.mock('./previousInstallation', () => ({ findPreviousInstallation: vi.fn() }))
 const installation = {
   name: 'Nengyong Bot',
   path: '/Applications/Nengyong Bot.app',
+  currentPath: '/Applications/NewBot.app',
   keep: vi.fn(),
   trash: vi.fn(),
 } as const
@@ -79,7 +80,7 @@ it('only moves the verified bundle when explicitly requested', async () => {
   expect(dialog.showErrorBox).not.toHaveBeenCalled()
 })
 
-it('offers a verified New Bot.app even if this user never migrated from a beta', async () => {
+it('distinguishes the old New Bot.app from the current NewBot.app without a beta migration', async () => {
   fs.unlinkSync(previous)
   const old = { ...installation, name: 'New Bot', path: '/Applications/New Bot.app' } as const
   vi.mocked(findPreviousInstallation).mockResolvedValueOnce(old)
@@ -88,6 +89,10 @@ it('offers a verified New Bot.app even if this user never migrated from a beta',
   expect(dialog.showMessageBox).toHaveBeenCalledWith(
     window,
     expect.objectContaining({ message: expect.stringContaining(old.name), detail: expect.stringContaining(old.path) }),
+  )
+  expect(dialog.showMessageBox).toHaveBeenCalledWith(
+    window,
+    expect.objectContaining({ detail: expect.stringContaining(old.currentPath) }),
   )
   expect(installation.trash).not.toHaveBeenCalled()
 })

@@ -1,12 +1,29 @@
 import type { Element, ElementContent, Root, RootContent } from 'hast'
+import type { VFile } from 'vfile'
+import { replyChartBlock } from '../../shared/replyChartBlock'
 
 export function rehypeReply() {
-  return (tree: Root): Root => {
+  return (tree: Root, file: VFile): Root => {
+    let chart: ReturnType<typeof replyChartBlock> | null
     const blocks: RootContent[] = []
     let prose: ElementContent[] = []
     for (const child of tree.children) {
       if (child.type === 'text' && !child.value.trim()) continue
       if (child.type === 'doctype') continue
+      if (child.type === 'element' && child.tagName === 'pre') {
+        if (chart === undefined) chart = replyChartBlock(String(file.data.parsedSource ?? file)) ?? null
+        const start = child.position?.start
+        if (chart && start?.offset !== undefined && start.offset - start.column + 1 === chart.start) {
+          blocks.push({
+            type: 'element',
+            tagName: 'figure',
+            properties: chart.kind === 'ready' ? { chartSource: chart.source } : {},
+            children: [child],
+          })
+          prose = []
+          continue
+        }
+      }
       if (child.type === 'element' && child.tagName === 'table') {
         alignNumbers(child)
         blocks.push(child)

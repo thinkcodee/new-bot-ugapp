@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { BYTES_PER_MB } from '../shared/limits'
@@ -24,7 +24,7 @@ interface FetchedSkill {
 
 interface Candidates {
   sizes: Map<string, number> // every file under the place the user pointed at, by path, with its size
-  read: (files: string[]) => SkillFiles // the contents of some of them: read only once the skill among them is chosen
+  read: (files: string[]) => Promise<SkillFiles> // the contents of some of them: read only once the skill among them is chosen
   sourceAt: (folder: string) => SkillSource // where a skill folder among them came from
   rootName: string // the name of the folder pointed at, for a skill there whose SKILL.md names none
 }
@@ -32,18 +32,20 @@ interface Candidates {
 /** A skill found where the user pointed: the name of its folder, and its files, read when asked for. */
 export interface FoundSkill {
   folderName: string
-  read: () => FetchedSkill
+  read: () => Promise<FetchedSkill>
 }
 
 /** The skills at `input`, a GitHub link (a repository, or a folder in one) or a folder on this computer. */
 export async function fetchSkills(input: string): Promise<FoundSkill[]> {
-  return skillsIn(GITHUB_URL.test(input) ? await fromGitHub(input) : fromFolder(input))
+  return skillsIn(GITHUB_URL.test(input) ? await fromGitHub(input) : await fromFolder(input))
 }
 
 /** The skills in a folder or a .zip / .skill archive the user picked on this computer. */
-export function pickedSkills(picked: string): FoundSkill[] {
+export async function pickedSkills(picked: string): Promise<FoundSkill[]> {
   const extension = path.extname(picked).slice(1).toLowerCase()
-  return skillsIn(SKILL_ARCHIVE_EXTENSIONS.includes(extension) ? fromArchiveFile(picked) : fromFolder(picked))
+  return skillsIn(
+    SKILL_ARCHIVE_EXTENSIONS.includes(extension) ? await fromArchiveFile(picked) : await fromFolder(picked),
+  )
 }
 
 /**
@@ -64,14 +66,14 @@ function skillsIn(candidates: Candidates): FoundSkill[] {
 }
 
 /** The files of the skill in `folder` ('' for the top) among the candidates, checked for size before they are read. */
-function readSkillAt(candidates: Candidates, folder: string): FetchedSkill {
+async function readSkillAt(candidates: Candidates, folder: string): Promise<FetchedSkill> {
   const prefix = folder ? `${folder}/` : ''
   const chosen = [...candidates.sizes].filter(([file]) => file.startsWith(prefix))
   checkSize(
     chosen.length,
     chosen.reduce((sum, [, size]) => sum + size, 0),
   )
-  const read = candidates.read(chosen.map(([file]) => file))
+  const read = await candidates.read(chosen.map(([file]) => file))
   return {
     files: new Map([...read].map(([file, data]) => [file.slice(prefix.length), data])),
     source: candidates.sourceAt(folder),
@@ -142,16 +144,22 @@ async function download(url: string): Promise<Buffer | null> {
   return Buffer.concat(chunks)
 }
 
-function fromFolder(input: string): Candidates {
+async function fromFolder(input: string): Promise<Candidates> {
   if (!path.isAbsolute(input) && !input.startsWith('~'))
     throw new Error('source 要么是 GitHub 链接，要么是用户电脑上技能文件夹的完整路径（以 / 或 ~ 开头）')
   const root = path.resolve(input.replace(/^~(?=$|[/\\])/, os.homedir()))
-  if (!fs.existsSync(root) || !fs.statSync(root).isDirectory())
+  if (!(await fs.stat(root).catch(() => null))?.isDirectory())
     throw new Error(strings().harness.skills.folderMissing(root))
-  const files = filesIn(root, MAX_FOLDER_ENTRIES)
+  const files = await filesIn(root, MAX_FOLDER_ENTRIES)
+  const sizes = new Map<string, number>()
+  for (const file of files) sizes.set(file, (await fs.stat(path.join(root, file))).size)
   return {
-    sizes: new Map(files.map((file) => [file, fs.statSync(path.join(root, file)).size])),
-    read: (chosen) => new Map(chosen.map((file) => [file, fs.readFileSync(path.join(root, file))])),
+    sizes,
+    async read(chosen) {
+      const contents: SkillFiles = new Map()
+      for (const file of chosen) contents.set(file, await fs.readFile(path.join(root, file)))
+      return contents
+    },
     sourceAt: (folder) => ({ kind: 'local', root, path: folder ? path.join(root, folder) : root }),
     rootName: path.basename(root),
   }
@@ -161,29 +169,28 @@ function fromFolder(input: string): Candidates {
  * Every file in a folder by its path relative to it, with forward slashes, sorted. Links are not followed, as a skill is
  * what is in its folder, and junk is left out; past `maxEntries` looked at it throws, so a path like ~ is not read whole.
  */
-export function filesIn(root: string, maxEntries = Number.POSITIVE_INFINITY): string[] {
-  if (!fs.existsSync(root)) return []
+export async function filesIn(root: string, maxEntries = Number.POSITIVE_INFINITY): Promise<string[]> {
   const found: string[] = []
   let visited = 0
-  const walk = (folder: string) => {
-    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+  const walk = async (folder: string): Promise<void> => {
+    for (const entry of await fs.readdir(folder, { withFileTypes: true })) {
       if (++visited > maxEntries) throw new Error(strings().harness.skills.folderTooBig(root))
       if (isJunk(entry.name) || entry.isSymbolicLink()) continue
       const full = path.join(folder, entry.name)
-      if (entry.isDirectory()) walk(full)
+      if (entry.isDirectory()) await walk(full)
       else if (entry.isFile()) found.push(path.relative(root, full).split(path.sep).join('/'))
     }
   }
-  walk(root)
+  await walk(root)
   return found.sort()
 }
 
 /** A .zip or .skill file on this computer, unpacked in memory. */
-function fromArchiveFile(file: string): Candidates {
-  if (fs.statSync(file).size > MAX_ARCHIVE_BYTES)
+async function fromArchiveFile(file: string): Promise<Candidates> {
+  if ((await fs.stat(file)).size > MAX_ARCHIVE_BYTES)
     throw new Error(strings().harness.skills.archiveTooLarge(MAX_ARCHIVE_BYTES / BYTES_PER_MB))
   const files: SkillFiles = new Map()
-  for (const { path: inArchive, data } of readZipArchive(fs.readFileSync(file), MAX_UNPACKED_BYTES)) {
+  for (const { path: inArchive, data } of readZipArchive(await fs.readFile(file), MAX_UNPACKED_BYTES)) {
     if (inArchive.split('/').some(isJunk)) continue
     checkRelativePath(inArchive)
     files.set(inArchive, data)
@@ -199,7 +206,7 @@ function fromArchiveFile(file: string): Candidates {
 function inMemory(files: SkillFiles): Pick<Candidates, 'sizes' | 'read'> {
   return {
     sizes: new Map([...files].map(([file, data]) => [file, data.length])),
-    read: (chosen) => {
+    read: async (chosen) => {
       const wanted = new Set(chosen)
       return new Map([...files].filter(([file]) => wanted.has(file)))
     },

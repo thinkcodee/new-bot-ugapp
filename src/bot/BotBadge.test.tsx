@@ -54,6 +54,8 @@ const renderBadge = (bot: Bot, { entries = [], panel = PANEL }: { entries?: Entr
         panel={panel}
         onRename={() => {}}
         onPickLook={() => {}}
+        onPickAvatar={vi.fn()}
+        onPickOutfit={vi.fn()}
         onOpenTab={() => {}}
       />
     </NavigationContext>,

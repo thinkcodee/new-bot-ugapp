@@ -10,6 +10,8 @@ import { demo } from './zh/demo'
 import { demoApps } from './zh/demoApps'
 import { desk } from './zh/desk'
 import { guide } from './zh/guide'
+import { mobileDownload } from './zh/mobileDownload'
+import { deviceManager } from './zh/deviceManager'
 import { devices } from './zh/devices'
 import { harness } from './zh/harness'
 import { identities } from './zh/identities'
@@ -44,6 +46,8 @@ export const zh = {
   desk,
   guide,
   devices,
+  deviceManager,
+  mobileDownload,
   harness,
   identities,
   island,

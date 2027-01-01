@@ -1,8 +1,10 @@
 import { motion } from 'motion/react'
 import type { Bot } from '../../shared/bot'
 import { StatusAvatar } from './StatusAvatar'
-import { sidebarView } from '../sidebarView'
-import { Icon, type IconName } from '../ui/Icon'
+import { sidebarView } from '../../shared/sidebarView'
+import type { MobileBridge } from '../../shared/mobile'
+import { DeviceEntry } from '../devices/DeviceEntry'
+import { RailButton } from '../ui/RailButton'
 import { useBotEntry, useSidebar } from './SidebarContext'
 import { PANEL_TRANSITION } from '../ui/motion'
 import { COLLAPSED_RAIL_WIDTH, RAIL_WIDTH } from './sidebarLayout'
@@ -12,13 +14,15 @@ import { strings } from '../../shared/strings'
 interface Props {
   collapsed: boolean
   isMac: boolean
+  mobileAccess?: MobileBridge
   onToggle: () => void
   onUsage: () => void
   onSettings: () => void
 }
 
 /** The icon column at the window's edge: folds the bot list, opens 用量 and 设置, and holds the bots while the list is folded. */
-export function SidebarRail({ collapsed, isMac, onToggle, onUsage, onSettings }: Props) {
+export function SidebarRail({ collapsed, isMac, mobileAccess, onToggle, onUsage, onSettings }: Props) {
+  const { sidebar } = useSidebar()
   return (
     <motion.div
       initial={false}
@@ -41,42 +45,13 @@ export function SidebarRail({ collapsed, isMac, onToggle, onUsage, onSettings }:
         isExpanded={!collapsed}
         onClick={onToggle}
       />
-      <RailButton icon="chart" label={strings().sidebar.rail.usage} onClick={onUsage} />
+      <RailButton icon="chart" popup="dialog" label={strings().sidebar.rail.usage} onClick={onUsage} />
       {collapsed ? <RailBots /> : <div className="flex-1" />}
+      {mobileAccess && <DeviceEntry bridge={mobileAccess} roster={sidebar.bots} />}
       <div className="pb-4">
-        <RailButton icon="gear" label={strings().sidebar.rail.settings} onClick={onSettings} />
+        <RailButton icon="gear" popup="dialog" label={strings().sidebar.rail.settings} onClick={onSettings} />
       </div>
     </motion.div>
-  )
-}
-
-interface RailButtonProps {
-  icon: IconName
-  label: string
-  isExpanded?: boolean
-  onClick: () => void
-}
-
-/** An icon button whose name shows in a bubble to its right once the pointer rests on it, or keyboard focus lands on it. */
-function RailButton({ icon, label, isExpanded, onClick }: RailButtonProps) {
-  return (
-    <span className="group/tip relative grid shrink-0">
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={isExpanded}
-        onClick={onClick}
-        className="grid size-11 place-items-center rounded-lg text-soft"
-      >
-        <Icon name={icon} size={22} />
-      </button>
-      <span
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 left-full z-20 ml-2 -translate-y-1/2 rounded-md bg-ink px-2 py-1 text-xs whitespace-nowrap text-canvas opacity-0 shadow-pop transition-opacity duration-150 group-hover/tip:opacity-100 group-hover/tip:delay-500 group-has-[:focus-visible]/tip:opacity-100"
-      >
-        {label}
-      </span>
-    </span>
   )
 }
 

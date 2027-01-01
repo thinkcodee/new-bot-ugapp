@@ -48,6 +48,7 @@ export function SelectableRow({
     <motion.div
       ref={rowRef}
       {...enter}
+      data-message-seq={seq}
       data-side={side}
       data-flush={isFlush || undefined}
       data-selecting={isSelecting || undefined}

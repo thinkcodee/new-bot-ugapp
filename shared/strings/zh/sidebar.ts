@@ -37,6 +37,7 @@ export const sidebar = {
     nextRoutine: '下次例行任务',
     sectionName: '分组名称',
     reorderSection: '长按并拖动，调整分组顺序',
+    reorderBot: '长按并拖动，调整组内 Bot 顺序',
     unreadCount: (count: number) => `${count} 条未读`,
   },
   search: {

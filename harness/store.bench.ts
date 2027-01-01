@@ -108,6 +108,9 @@ const operations: [string, () => void][] = [
       for (const id of bots) store.tasksOf(id, 20)
     },
   ],
+  ['full chat history from 3,000 entries', () => store.history(MAIN_BOT_ID)],
+  ['latest chat page from 3,000 entries', () => store.historyPage(MAIN_BOT_ID)],
+  ['earlier chat page from 3,000 entries', () => store.historyPage(MAIN_BOT_ID, 1500)],
   ['latest 25 tasks requested by the main bot', () => store.tasksRequestedBy(MAIN_BOT_ID, 25)],
   ['unfinished tasks', () => store.unfinishedTasks()],
   ['skill usage for the main bot panel', () => skills.views(MAIN_BOT_ID)],

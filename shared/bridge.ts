@@ -5,7 +5,7 @@ import { Bot, type NewBot, type SectionByName } from './bot'
 import type { ChatSearchRequest, ChatSearchResult } from './chatSearch'
 import type { Collaboration } from './collaboration'
 import type { ContextView, Trace } from './debug'
-import type { DevicesView, PairingRequest } from './devices'
+import type { MobileBridge } from './mobile'
 import type { Duty } from './duty'
 import type { Flow } from './flow'
 import type { Limits } from './limits'
@@ -25,12 +25,14 @@ import type {
 import type { SidebarState } from './sidebar'
 import type { SkillFileView, SkillOffer, SkillRef, SkillUploadKind, SkillView } from './skill'
 import type { TaskAgent, TaskProcess } from './taskProcess'
+import type { TrustTally } from './trust'
 import type { Price, UsageView } from './usage'
 
 /** The contract between the Electron main process (harness) and the renderer. */
 
-/** What preload exposes as window.appBridge; a paired device's browser gets the methods it may use over HTTP (src/remote). */
+/** What preload exposes as window.appBridge. */
 export interface AppBridge {
+  mobileAccess?: MobileBridge
   isMac: boolean // macOS draws its window buttons over the sidebar's top bar; other platforms keep that space free
   getLanguage: () => Promise<Language> // the app's, which the renderer sets before it shows anything
   setLanguage: (language: Language) => Promise<void> // from the next text made; the renderer reloads to show it
@@ -52,6 +54,7 @@ export interface AppBridge {
   deleteMiniApp: (botId: string, miniAppId: string, expected: MiniAppRevision) => Promise<void>
   miniAppHtml: (botId: string, miniAppId: string, version: number) => Promise<string> // one file that runs offline, to export
   history: (botId: string) => Promise<Entry[]>
+  historyPage?: (botId: string, before?: number) => Promise<HistoryPage>
   reviewRoutineReports?: (botId: string, replySeqs: number[]) => Promise<void>
   taskConclusion: (botId: string, resultSeq: number) => Promise<string> // from the task result in the requesting chat
   searchChats: (request: ChatSearchRequest) => Promise<ChatSearchResult> // user and bot messages across active roster bots
@@ -65,7 +68,7 @@ export interface AppBridge {
     isAccepted: boolean,
     expectedStatus: Collaboration['status'],
   ) => Promise<void>
-  getCustomPrompt: (botId: string) => Promise<string> // desktop only, kept out of the panel data sent to devices
+  getCustomPrompt: (botId: string) => Promise<string>
   setCustomPrompt: (botId: string, text: string) => Promise<void>
   setBotModel: (botId: string, target: BotModelTarget, choice: ModelChoice | null) => Promise<void>
   tasksAndRoutines: () => Promise<Record<string, TasksAndRoutines>> // of every bot, for the status the sidebar shows before one is opened
@@ -91,6 +94,7 @@ export interface AppBridge {
   // the user's answer to a duty card in botId's chat; isReviewOn: the weekly review, as the card's switch was left. Throws
   // a readable reason once the card is void: answered, replaced by a newer card, or another version agreed meanwhile
   answerDutyOffer: (botId: string, offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
+  answerTaskOffer: (botId: string, seq: number, offer: string, isAccepted: boolean) => Promise<void | Entry[]>
   // the user ignores the ask at seq in botId's chat: it stops waiting on them, and the bot is not woken. false takes that
   // back; throws a readable reason when the ask no longer waits
   ignoreAsk: (botId: string, seq: number, isIgnored: boolean) => Promise<void>
@@ -152,10 +156,6 @@ export interface AppBridge {
   setModelPrice: (model: string, price: Price) => Promise<UsageView> // for a model the catalog does not list; prices past calls too
   onboard: (choices: OnboardingChoices) => Promise<Bot[]> // the hired bots: the secretary, then the ones asked in order; the main bot greets
   openRepository: () => Promise<void>
-  getDevices: () => Promise<DevicesView>
-  setLanAccess: (isOn: boolean) => Promise<DevicesView> // off: every device is cut off at once, and let in again once it is back on
-  removeDevice: (deviceId: string) => Promise<DevicesView> // cut off at once; it has to pair again
-  answerPairing: (requestId: string, code: string | null) => Promise<void> // the code on the device's screen; null turns it away
   checkForUpdate: () => Promise<UpdateCheck> // asks GitHub Releases; throws a readable reason when it cannot
   installUpdate: () => Promise<void> // downloads what the last check found, reporting update-progress, then restarts into it
   onEvent: (cb: (e: HarnessEvent) => void) => () => void
@@ -206,6 +206,7 @@ export type UserInput = z.infer<typeof UserInput>
 export const Entry = z.discriminatedUnion('kind', [
   UserInput.extend({
     ...stamp,
+    isMobileChat: z.literal(true).optional(),
     isLegacyReply: z.literal(true).optional(), // an unquoted message from when typing cleared earlier questions
   }),
   UserInput.extend({ ...stamp, kind: z.literal('unsent') }),
@@ -216,6 +217,7 @@ export const Entry = z.discriminatedUnion('kind', [
     ...stamp,
     kind: z.literal('bot'),
     text: z.string(),
+    isMobileChat: z.literal(true).optional(),
     suggestions: z.array(z.string()).optional(),
     routineReport: z
       .object({
@@ -252,6 +254,15 @@ export const Entry = z.discriminatedUnion('kind', [
     kind: z.literal('ask-ignored'),
     ask: z.number().int(),
     isAutomatic: z.literal(true).optional(),
+    taskDecision: z
+      .object({
+        offer: z.string(),
+        isAccepted: z.boolean(),
+        isExpired: z.literal(true).optional(),
+        isDuplicate: z.literal(true).optional(),
+        taskId: z.string().optional(),
+      })
+      .optional(),
   }),
   // the user saved a file of the library in the app: its whole text after; the bot is not woken, it reads this next turn
   // content: absent where the chat is read as history; only the version history reads it
@@ -266,6 +277,17 @@ export const Entry = z.discriminatedUnion('kind', [
   }), // audit trail, not shown
 ])
 export type Entry = z.infer<typeof Entry>
+
+export interface HistoryPage {
+  entries: Entry[]
+  prior?: {
+    beforeSeq: number
+    joinedAt: number
+    lastFallback?: { model?: string; fallbackFrom: string }
+    tally: Omit<TrustTally, 'completed'> & { completed: string[] }
+    decisions: Entry[]
+  }
+}
 
 export const TaskStatus = z.enum(['waiting', 'running', 'done', 'failed', 'stopped', 'interrupted'])
 export type TaskStatus = z.infer<typeof TaskStatus>
@@ -308,8 +330,6 @@ export type HarnessEvent =
   | { kind: 'open-settings'; page?: 'data' } // app menu, or a backup notice: open the settings window
   | { kind: 'backup'; backup: BackupView } // a backup or restore moved on, or a place changed
   | { kind: 'open-bot'; botId: string } // a system notification was clicked: show this bot
-  | { kind: 'devices'; devices: DevicesView } // a device came or went, was removed, or 局域网访问 was switched
-  | { kind: 'pairing'; request: PairingRequest | null } // a device asks to be let in; null once answered or expired
   | { kind: 'update-progress'; percent: number; transferredBytes: number; totalBytes: number } // installUpdate downloading
   | { kind: 'update-error'; message: string } // electron-updater gave up: after installUpdate answered, nothing else says so
 

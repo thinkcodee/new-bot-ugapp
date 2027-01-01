@@ -1,0 +1,413 @@
+[
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 7,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "send", "execute"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 7,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["work"] }],
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "send", "execute", "history"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 7,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "execute"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 7,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["work"] }],
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "send", "execute"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 7,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "send", "execute", "history"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 6,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["work"] }],
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "send", "execute", "history"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 6,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["work"] }],
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "history"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 6,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["work"] }],
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 6,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "groups": [{ "kind": "section", "name": "Team", "ids": ["other"] }],
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "history"],
+      "bots": [{ "id": "work", "name": "Example" }],
+      "threads": [{ "id": "work", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 5,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 1 },
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read"],
+      "bots": [{ "id": "example", "name": "Example" }],
+      "threads": [
+        {
+          "id": "example",
+          "profile": { "level": 1, "shape": "blob", "color": "#123456" },
+          "messages": [],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 5,
+      "seq": 0,
+      "batch": { "offset": 8, "total": 9 },
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "history"],
+      "bots": [{ "id": "ninth", "name": "Example" }],
+      "threads": [{ "id": "ninth", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 5,
+      "seq": 0,
+      "batch": { "offset": 8, "total": 8 },
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read"],
+      "bots": [{ "id": "ninth", "name": "Example" }],
+      "threads": [{ "id": "ninth", "messages": [], "tasks": [], "questions": [], "reply": null }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 4,
+      "seq": 0,
+      "batch": { "offset": 0, "total": 0 },
+      "recipient": null,
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read"],
+      "bots": [],
+      "threads": []
+    }
+  },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 3,
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "handoff"],
+      "bots": [],
+      "threads": [],
+      "seq": 0
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "recipient": "example.org",
+      "grant": "5a263cba-9702-436e-9841-f1f501c67916",
+      "permissions": ["read", "handoff"],
+      "bots": [],
+      "threads": [],
+      "seq": 0
+    }
+  },
+  { "valid": true, "frame": { "kind": "receipt", "operation": "0123456789abcdef0123456789abcdef", "task": null } },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "receipt",
+      "operation": "0123456789abcdef0123456789abcdef",
+      "task": { "id": "task", "title": "Write", "status": "done", "stopping": false, "step": 1, "result": "Ready" }
+    }
+  },
+  { "valid": false, "frame": { "kind": "receipt", "operation": "wrong", "task": null } },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "receipt",
+      "operation": "0123456789abcdef0123456789abcdef",
+      "task": { "id": "task", "title": "Write", "status": "unknown", "stopping": false, "step": 0, "result": null }
+    }
+  },
+  {
+    "valid": true,
+    "frame": { "kind": "grant", "protocol": 1, "botNames": 1, "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" }
+  },
+  { "valid": true, "frame": { "kind": "removed" } },
+  { "valid": false, "frame": { "kind": "grant", "protocol": 1, "botNames": 1, "token": "short" } },
+  {
+    "valid": false,
+    "frame": { "kind": "grant", "protocol": 1, "botNames": 1, "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB" }
+  },
+  {
+    "valid": true,
+    "frame": { "kind": "bots", "protocol": 1, "botNames": 1, "seq": 0, "bots": [{ "id": "chief", "name": "Example" }] }
+  },
+  { "valid": true, "frame": { "kind": "bots", "protocol": 1, "botNames": 1, "seq": 1, "bots": [] } },
+  { "valid": true, "frame": { "kind": "error", "error": "revoked" } },
+  { "valid": true, "frame": { "kind": "error", "error": "upgrade" } },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 1, "botNames": 1, "seq": 0 } },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 0, "botNames": 1, "seq": 0, "bots": [] } },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 2, "botNames": 1, "seq": 0, "bots": [] } },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 1, "botNames": 2, "seq": 0, "bots": [] } },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 1, "botNames": 1, "seq": -1, "bots": [] } },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "bots",
+      "protocol": 1,
+      "botNames": 1,
+      "seq": 0,
+      "bots": [{ "id": "chief", "name": "A" }, { "id": "chief", "name": "B" }]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "bots",
+      "protocol": 1,
+      "botNames": 1,
+      "seq": 0,
+      "bots": [{ "id": "chief", "name": "Example", "history": [] }]
+    }
+  },
+  { "valid": false, "frame": { "kind": "bots", "protocol": 1, "botNames": 1, "seq": 0, "bots": [], "write": true } },
+  { "valid": false, "frame": { "kind": "error", "error": "unknown" } },
+  { "valid": false, "frame": { "kind": "command", "protocol": 1 } },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "seq": 0,
+      "grant": "04c4c89e-b4fb-48f2-b70d-1545d58085c7",
+      "permissions": ["read", "send"],
+      "bots": [{ "id": "chief", "name": "Main" }],
+      "threads": [
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "seq": 0,
+      "grant": "04c4c89e-b4fb-48f2-b70d-1545d58085c7",
+      "permissions": ["send"],
+      "bots": [{ "id": "chief", "name": "Main" }],
+      "threads": [
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "seq": 0,
+      "grant": "04c4c89e-b4fb-48f2-b70d-1545d58085c7",
+      "permissions": ["read", "shell"],
+      "bots": [{ "id": "chief", "name": "Main" }],
+      "threads": [
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "seq": 0,
+      "grant": "04c4c89e-b4fb-48f2-b70d-1545d58085c7",
+      "permissions": ["read", "send"],
+      "bots": [],
+      "threads": [
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "session",
+      "protocol": 2,
+      "seq": 0,
+      "grant": "04c4c89e-b4fb-48f2-b70d-1545d58085c7",
+      "permissions": ["read", "send"],
+      "bots": [{ "id": "chief", "name": "Main" }],
+      "threads": [
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        },
+        {
+          "id": "chief",
+          "messages": [{ "seq": 1, "text": "Hello", "isUser": true }],
+          "tasks": [],
+          "questions": [],
+          "reply": null
+        }
+      ]
+    }
+  },
+  {
+    "valid": true,
+    "frame": {
+      "kind": "page",
+      "items": [{ "kind": "file", "id": "doc", "title": "Doc", "body": "Notes" }],
+      "next": null
+    }
+  },
+  {
+    "valid": false,
+    "frame": {
+      "kind": "page",
+      "items": [{ "kind": "file", "id": "doc", "title": "Doc", "body": "Notes", "script": "!" }],
+      "next": null
+    }
+  },
+  { "valid": true, "frame": { "kind": "accepted", "ref": "1" } },
+  { "valid": false, "frame": { "kind": "accepted", "ref": "" } }
+]

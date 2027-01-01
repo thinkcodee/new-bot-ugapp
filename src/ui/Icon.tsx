@@ -268,16 +268,69 @@ const PATHS = {
       <path d="M4 4l16 16" />
     </>
   ),
-  phone: (
+  wifi: (
     <>
-      <rect x="7" y="3" width="10" height="18" rx="2.5" />
-      <path d="M11 18h2" />
+      <path d="M2.4 8.5a15.8 15.8 0 0 1 19.2 0M5.7 12.2a10.6 10.6 0 0 1 12.6 0M9 15.8a5.2 5.2 0 0 1 6 0" />
+      <circle fill="currentColor" stroke="none" cx="12" cy="19" r="1.25" />
     </>
   ),
-  tablet: (
+  remote: (
     <>
-      <rect x="4.5" y="3" width="15" height="18" rx="2.5" />
-      <path d="M11 18h2" />
+      <circle cx="12" cy="12" r="9" />
+      <ellipse cx="12" cy="12" rx="4" ry="9" />
+      <path d="M3 12h18" />
+    </>
+  ),
+  unlink: (
+    <path d="M7.6 9.8 4.2 13.2a4.7 4.7 0 0 0 6.6 6.6l3.4-3.4M16.4 14.2l3.4-3.4a4.7 4.7 0 0 0-6.6-6.6L9.8 7.6M6.5 5V2.5M5 6.5H2.5M17.5 19v2.5m1.5-4h2.5" />
+  ),
+  off: <path d="M7 5.8a8.5 8.5 0 1 0 10 0M12 2.5V12" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.1" />
+    </>
+  ),
+  qr: <path d="M3 8V4a1 1 0 0 1 1-1h4M16 3h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M6 12h12" />,
+  apple: (
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M15.5 1.5c.1 2.8-1.7 5.1-4.5 5.1-.4-2.3 1.7-4.8 4.5-5.1Zm4.8 7.7c-3.8 2.4-3.4 6.1.5 7.9-1 2.6-2.6 5.4-4.7 5.4-1.3 0-2.3-.9-3.9-.9-1.7 0-2.7.9-4 .9-2.9 0-5.8-5.9-5.8-9.7C2.4 9.3 4.8 7 8 7c1.7 0 3 .9 4.2.9 1 0 2.6-1 4.4-1 1.4 0 2.9.9 3.7 2.3Z"
+    />
+  ),
+  android: (
+    <>
+      <path d="M7 9 4.5 5M17 9l2.5-4" />
+      <path
+        fillRule="evenodd"
+        stroke="none"
+        fill="currentColor"
+        d="M1 18a11 10.8 0 0 1 22 0ZM8.5 13a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0ZM18 13a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 1 1 2.4 0Z"
+      />
+    </>
+  ),
+  tiles: <path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm10-2h3v3h-3zm6 0h2v3m-8 3v2h3m3-2h2v2h-2z" />,
+  tails: (
+    <g stroke="none" fill="currentColor">
+      <circle cx="5" cy="5" r="2.65" opacity=".27" />
+      <circle cx="12" cy="5" r="2.65" opacity=".27" />
+      <circle cx="19" cy="5" r="2.65" opacity=".27" />
+      <circle cx="5" cy="12" r="2.65" />
+      <circle cx="12" cy="12" r="2.65" />
+      <circle cx="19" cy="12" r="2.65" />
+      <circle cx="5" cy="19" r="2.65" opacity=".27" />
+      <circle cx="12" cy="19" r="2.65" />
+      <circle cx="19" cy="19" r="2.65" opacity=".27" />
+    </g>
+  ),
+  pause: <path d="M8.5 5v14m7-14v14" />,
+  play: <path d="M6 5q0-2 2-1l12 7q1.7 1 0 2L8 20q-2 1-2-1z" />,
+  devices: (
+    <>
+      <path d="M10 16H4.3a1.8 1.8 0 0 1-1.8-1.8V6.3a1.8 1.8 0 0 1 1.8-1.8h12.4a1.8 1.8 0 0 1 1.8 1.8v.2M6 19.5h4m-1-3.4v3.4" />
+      <rect x="13.2" y="9" width="8.3" height="12" rx="1.8" />
+      <path d="M16.7 18.4H18" />
     </>
   ),
   laptop: (

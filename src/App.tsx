@@ -7,7 +7,7 @@ import { latestVersion, type MiniApp } from '../shared/miniApp'
 import type { SidebarState } from '../shared/sidebar'
 import { AbilityDialog, type OpenedAbility, openedSkill } from './bot/AbilityDialog'
 import type { DutyPage } from './bot/DutyDialog'
-import { BotPanel, type PanelTab } from './bot/BotPanel'
+import { BotPanel } from './bot/BotPanel'
 import { CustomTab } from './bot/CustomTab'
 import { createPromptDrafts } from './bot/promptDrafts'
 import { asleepOf } from './asleep'
@@ -18,7 +18,6 @@ import { PanelWidth } from './bot/PanelResizer'
 import { usePanelNav } from './bot/usePanelNav'
 import { ChatView } from './chat/ChatView'
 import { createDrafts, fillWith, suggest } from './chat/drafts'
-import { PairingDialog } from './devices/PairingDialog'
 import { coachOf } from './guide/coach'
 import { GuideOverlay } from './guide/GuideOverlay'
 import { GuidePage } from './guide/GuidePage'
@@ -33,6 +32,7 @@ import { deleteMiniApp, EMPTY_RUNS, miniAppRuns, rectOf } from './miniApp/miniAp
 import { type MessageFocus, NavigationContext, type TaskRef } from './NavigationContext'
 import { TasksContext } from './TasksContext'
 import { Onboarding } from './onboarding/Onboarding'
+import type { PanelTab } from './panelTab'
 import { Preferences } from './preferences'
 import { SettingsDialog } from './settings/SettingsDialog'
 import { UpdatePopup } from './settings/UpdatePopup'
@@ -50,7 +50,7 @@ import {
   dismissBot,
   forgetBot,
   INITIAL_SIDEBAR,
-  markSeen,
+  markChatOpened,
   markUnseenAsSeen,
   placeBot,
   renameBot,
@@ -109,7 +109,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
     setBotId(id)
     setFocusedMessage(null)
     panelNav.showList()
-    setSidebar((state) => markSeen(setUnread(state, id, false), [bot.id, id], now))
+    setSidebar((state) => markChatOpened(state, bot.id, id, now))
     notices.seen(id)
   }
   const fill = (id: string, text: string) => drafts.edit(id, fillWith(text))
@@ -133,9 +133,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
       const chat = harness.thread(id)
       notices.onEntry(id, bot.id, entry, before, preferences.isDebug, asleepOf(id, chat, entry.at), chat)
     },
-    onTrace: (id, trace, before) => {
-      if (preferences.isDebug) notices.onTrace(id, bot.id, trace, before)
-    },
+    onTrace: (id, trace, before) => preferences.isDebug && notices.onTrace(id, bot.id, trace, before),
     onBusy: activity.onBusy,
     onOpenBot: openBot,
     onRoutines: (_id, routineIds, before) => {
@@ -161,7 +159,6 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
     panelNav.changeTab(tab)
   }
   const mainBot = bots.find((candidate) => candidate.id === MAIN_BOT_ID) ?? bot
-  const taskBot = bots.find((candidate) => candidate.id === guide.taskBotId) ?? mainBot
   const coach = guide.active
     ? coachOf({
         task: guide.active,
@@ -171,7 +168,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
         panelTab: panelNav.tab,
         seenTabs: guide.guide.seenTabs,
         mainBot,
-        taskBot,
+        taskBot: bots.find((candidate) => candidate.id === guide.taskBotId) ?? mainBot,
       })
     : []
   const guideTabs = guide.isOn && bot.id === MAIN_BOT_ID && (
@@ -231,6 +228,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                 <Sidebar
                   activeId={bot.id}
                   sidebar={sidebar}
+                  mobileAccess={bridge.mobileAccess}
                   isMac={bridge.isMac}
                   thread={harness.thread}
                   onSidebarChange={changeSidebar}
@@ -267,6 +265,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                   />
                 ) : (
                   <ChatView
+                    onLoadEarlier={harness.loadEarlier}
                     header={guideTabs}
                     bot={bot}
                     sidebar={sidebar}
@@ -290,6 +289,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                     drafts={drafts}
                     island={(decisions) => (
                       <BotIsland
+                        onLoadEarlier={harness.loadEarlier}
                         bot={bot}
                         bots={bots}
                         entries={thread.entries}
@@ -318,7 +318,7 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                     onIgnoreAsk={(seq, isIgnored) => harness.ignoreAsk(bot.id, seq, isIgnored)}
                     onUploadSkill={(kind) => {
                       panelNav.openSkills()
-                      void skillUpload?.pick(kind)
+                      void skillUpload.pick(kind)
                     }}
                   />
                 )}
@@ -458,7 +458,6 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                     onOkrModeChange={harness.saveOkrMode}
                     limits={harness.limits}
                     onLimitsChange={harness.saveLimits}
-                    devices={settings.devices}
                     dismissed={sidebar.dismissed}
                     onRestore={(id) => setSidebar((state) => restoreBot(state, id))}
                     onDelete={async (id) => {
@@ -484,11 +483,6 @@ export function App({ bridge, initialSidebar = INITIAL_SIDEBAR, needsOnboarding 
                       settings.open('releases')
                     }}
                   />
-                )}
-              </AnimatePresence>
-              <AnimatePresence>
-                {settings.pairing && (
-                  <PairingDialog key={settings.pairing.id} request={settings.pairing} bridge={bridge} />
                 )}
               </AnimatePresence>
             </SkillsContext>

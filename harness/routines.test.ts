@@ -115,6 +115,18 @@ function scheduledEveryMinute(start: string) {
   return { run, emit, store }
 }
 
+it.each([{ flowId: 'review' }, { model: { accountId: 'kimi', model: 'kimi-k2' } }])(
+  'refuses to change an approved phone report with %j',
+  (patch) => {
+    const { store, emit } = scheduledEveryMinute('2026-11-18T23:59:50Z')
+    const report = daily8({ mobileSource: 'report' })
+    store.updateBot('chief', { routines: [report] })
+    expect(() => patchRoutine(store, emit, 'chief', report.id, patch)).toThrow(/试跑/)
+    expect(store.get().bots.chief.routines).toEqual([report])
+    store.close()
+  },
+)
+
 it('starts a routine when its time comes and refreshes its next run on the panel', async () => {
   const { run, emit } = scheduledEveryMinute('2026-11-18T23:59:50Z')
   await vi.advanceTimersByTimeAsync(30_000) // 00:00:20, the 00:00 run starts
@@ -151,4 +163,13 @@ it('does not run a time twice when the clock is set back', async () => {
   vi.setSystemTime(at('2026-11-19T00:00:20Z'))
   await vi.advanceTimersByTimeAsync(60_000) // the clock passes 00:01 a second time
   expect(run).toHaveBeenCalledTimes(1)
+})
+
+it('discards ineffective model and flow overrides on previously stored phone routines', () => {
+  const routine = Routine.parse(
+    daily8({ mobileSource: 'approval', model: { accountId: 'x', model: 'y' }, flowId: 'old' }),
+  )
+  expect(routine.flowId).toBeUndefined()
+  expect(routine.model).toBeUndefined()
+  expect(routine.mobileSource).toBe('approval')
 })

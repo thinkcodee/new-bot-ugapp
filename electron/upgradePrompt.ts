@@ -17,7 +17,7 @@ export async function offerPreviousCleanup(window: BrowserWindow, home: string) 
     const { response } = await dialog.showMessageBox(window, {
       type: 'question',
       message: words.cleanup(previous.name),
-      detail: words.cleanupDetail(previous.path),
+      detail: words.cleanupDetail(previous.path, previous.currentPath),
       buttons: [words.keep, words.trash],
       defaultId: 0,
       cancelId: 0,

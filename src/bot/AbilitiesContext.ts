@@ -10,7 +10,7 @@ export interface AbilitiesContextValue {
   accent?: string
   onFill: (text: string) => void
   onPlanDuty: (text: string) => void
-  onAnswerDuty?: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
+  onAnswerDuty: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
 }
 
 export const AbilitiesContext = createContext<AbilitiesContextValue | null>(null)

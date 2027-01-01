@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { type Bot, MAIN_BOT_ID } from '../../shared/bot'
 import { strings } from '../../shared/strings'
-import type { PanelTab } from '../bot/BotPanel'
+import type { PanelTab } from '../panelTab'
 import { celebrate, celebrateAll } from '../ui/confetti'
 import { usePersistentState } from '../ui/usePersistentState'
 import type { MainPage } from './GuideTabs'

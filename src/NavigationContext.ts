@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { DutyPage } from './bot/DutyDialog'
 import type { SkillFilesTarget } from './skills/SkillFilesDialog'
 
-/** Where a click deep in the chat, the island or the panel takes the user; the desktop and a device each go there their own way. */
+/** Where a click deep in the chat, the island or the panel takes the user. */
 export interface Navigation {
   openBot: (botId: string) => void
   openMessage: (botId: string, seq: number, query?: string) => void // opens the bot, scrolls to that message, and highlights matched terms

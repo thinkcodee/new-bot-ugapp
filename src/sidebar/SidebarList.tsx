@@ -1,17 +1,18 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { type MouseEvent, type ReactNode, useId, useState } from 'react'
+import { type MouseEvent, useId, useState } from 'react'
 import { BOT_NAME_MAX, type Bot, MAIN_BOT_ID } from '../../shared/bot'
 import { SECTION_NAME_MAX, unreadTotal } from '../../shared/sidebar'
 import { strings } from '../../shared/strings'
-import { inSidebarOrder, sidebarView } from '../sidebarView'
+import { inSidebarOrder, sidebarView } from '../../shared/sidebarView'
 import { Collapsible } from '../ui/Collapsible'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { EASE_SHARP } from '../ui/motion'
 import { useListReorder } from '../ui/useListReorder'
 import { type LongPress, useLongPress } from '../ui/useLongPress'
-import { BOT_DRAG_TYPE, BotRow } from './BotRow'
+import { BotRow } from './BotRow'
 import { DOT_LABELS, dotKindOf } from './botStatus'
+import { DropSection } from './DropSection'
 import { InlineRename } from './InlineRename'
 import { RecentSearchesPopover } from './RecentSearchesPopover'
 import { SearchResults } from './SearchResults'
@@ -19,7 +20,7 @@ import { useBotEntry, useSidebar } from './SidebarContext'
 import { SidebarSearch } from './SidebarSearch'
 import { StatusAvatar } from './StatusAvatar'
 import { StatusDot } from './StatusDot'
-import { HIDDEN_NAME, moveSection, moveToSection, renameSection, toggleSection } from './sidebarState'
+import { HIDDEN_NAME, moveSection, renameSection, toggleSection } from './sidebarState'
 import { cappedCount, UnreadBadge } from './UnreadBadge'
 import { useSidebarSearch } from './useSidebarSearch'
 
@@ -243,6 +244,8 @@ function Sections() {
             key={section.id}
             label={section.name}
             sectionId={section.id}
+            bots={section.bots}
+            collapsed={section.collapsed}
             isDragging={section.id === reorder.draggingId}
             insert={section.id === reorder.insertion?.id ? reorder.insertion.side : undefined}
           >
@@ -259,26 +262,21 @@ function Sections() {
                 setEditing(null)
               }}
             />
-            <Collapsible isOpen={!section.collapsed}>
-              {section.bots.map((bot) => (
-                <BotRow key={bot.id} bot={bot} />
-              ))}
-            </Collapsible>
           </DropSection>
         ))}
         {view.ungrouped.length > 0 && (
-          <DropSection label={strings().common.ungrouped} sectionId={null}>
+          <DropSection
+            label={strings().common.ungrouped}
+            sectionId={null}
+            bots={view.ungrouped}
+            collapsed={sidebar.ungroupedCollapsed}
+          >
             <SectionHeader
               name={strings().common.ungrouped}
               botIds={view.ungrouped.map((bot) => bot.id)}
               collapsed={sidebar.ungroupedCollapsed}
               onToggle={() => update((state) => ({ ...state, ungroupedCollapsed: !state.ungroupedCollapsed }))}
             />
-            <Collapsible isOpen={!sidebar.ungroupedCollapsed}>
-              {view.ungrouped.map((bot) => (
-                <BotRow key={bot.id} bot={bot} />
-              ))}
-            </Collapsible>
           </DropSection>
         )}
         {view.archived.length > 0 && <ArchiveSection bots={view.archived} />}
@@ -355,56 +353,6 @@ function PinnedBot({ bot }: { bot: Bot }) {
       {bot.id === MAIN_BOT_ID && mainBadge}
       <UnreadBadge count={entry.unread} className="absolute top-2 right-3" />
     </button>
-  )
-}
-
-/** A section a bot row can be dropped on; `sectionId` `null` is 其他. Lit up while a bot hovers it. */
-function DropSection({
-  label,
-  sectionId,
-  isDragging,
-  insert,
-  children,
-}: {
-  label: string
-  sectionId: string | null
-  isDragging?: boolean
-  insert?: 'before' | 'after'
-  children: ReactNode
-}) {
-  const { update } = useSidebar()
-  const [isOver, setIsOver] = useState(false)
-  return (
-    <section
-      aria-label={label}
-      data-over={isOver || undefined}
-      data-reorder-id={sectionId}
-      data-dragging={isDragging || undefined}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(BOT_DRAG_TYPE)) return
-        event.preventDefault()
-        setIsOver(true)
-      }}
-      onDragLeave={(event) => {
-        // dragleave also fires when the pointer moves onto a child of the section
-        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
-          setIsOver(false)
-      }}
-      onDrop={(event) => {
-        setIsOver(false)
-        const botId = event.dataTransfer.getData(BOT_DRAG_TYPE)
-        if (botId) update((state) => moveToSection(state, botId, sectionId))
-      }}
-      className="group/section relative rounded-lg transition-colors duration-150 data-over:bg-hover data-dragging:[&>div]:opacity-40!"
-    >
-      {insert && (
-        <span
-          data-side={insert}
-          className="pointer-events-none absolute inset-x-0 h-0.5 rounded-full bg-accent before:absolute before:-top-0.5 before:size-1.5 before:rounded-full before:bg-accent data-[side=before]:-top-1 data-[side=after]:-bottom-1"
-        />
-      )}
-      {children}
-    </section>
   )
 }
 

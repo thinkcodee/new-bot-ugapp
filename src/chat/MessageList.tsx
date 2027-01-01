@@ -3,6 +3,7 @@ import { Fragment, type RefObject, useState } from 'react'
 import { imageType } from '../../shared/attachment'
 import type { Collaboration } from '../../shared/collaboration'
 import { plainText } from '../../shared/plainText'
+import { readableReply } from '../../shared/replyChartText'
 import { CollaborationCard } from '../CollaborationCard'
 import { Icon } from '../ui/Icon'
 import { MiniAppCard } from '../miniApp/MiniAppCard'
@@ -33,6 +34,8 @@ import { strings } from '../../shared/strings'
 interface Props {
   messages: Message[]
   hasHistory: boolean
+  before?: number
+  onLoadEarlier?: () => Promise<boolean>
   scrollRef: RefObject<HTMLElement | null>
   snapshot: RefObject<ReadonlyMap<number, number>>
   initialPages?: ReadonlyMap<number, number>
@@ -50,12 +53,33 @@ interface Props {
   onReopenAsk: (seq: number) => void
 }
 
-export function MessageList({ messages, receipts, initialPages, snapshot, hasHistory, ...rest }: Props) {
-  const [initialCount, setInitialCount] = useState(hasHistory ? messages.length : null)
-  if (hasHistory && initialCount === null) setInitialCount(messages.length)
+export function MessageList({
+  messages,
+  receipts,
+  initialPages,
+  snapshot,
+  hasHistory,
+  before,
+  onLoadEarlier,
+  ...rest
+}: Props) {
+  const [initial, setInitial] = useState(hasHistory ? { count: messages.length, before } : null)
+  if (hasHistory && (!initial || initial.before !== before)) setInitial({ count: messages.length, before })
   const { bots } = useMentions()
+  const [openGroups, setOpenGroups] = useState<string[]>([])
+  const toggleGroup = (id: string) =>
+    setOpenGroups((current) => (current.includes(id) ? current.filter((each) => each !== id) : [...current, id]))
   return (
     <div className="pt-6" data-testid="messages">
+      {onLoadEarlier && (
+        <button
+          type="button"
+          onClick={() => void onLoadEarlier()}
+          className="mx-auto block rounded-full px-3 py-1.5 text-sm text-muted"
+        >
+          {strings().chat.view.loadEarlier}
+        </button>
+      )}
       <MessagePages
         messages={messages}
         isReady={hasHistory}
@@ -64,23 +88,32 @@ export function MessageList({ messages, receipts, initialPages, snapshot, hasHis
         snapshot={snapshot}
         target={rest.focus?.seq}
       >
-        {(message, index, atTail) => (
-          <Fragment key={messageKey(message, index)}>
-            <MessageItem
-              message={message}
-              previous={messages[index - 1]}
-              animateIn={atTail && initialCount !== null && index >= initialCount}
-              {...rest}
-            />
-            {message.kind === 'user' &&
-              !rest.selection &&
-              receipts.get(message.seq)?.map((item) => (
-                <div key={item.id} className="my-1 w-[min(460px,92%)] self-start">
-                  <CollaborationCard item={item} botId={rest.botId} bots={bots} />
-                </div>
-              ))}
-          </Fragment>
-        )}
+        {(message, index, atTail) => {
+          const anchor =
+            message.kind === 'unchanged' && openGroups.length
+              ? message.items.find((item) => item.kind === 'task-result' && openGroups.includes(item.taskId))
+              : undefined
+          const opened = anchor?.kind === 'task-result' ? anchor.taskId : undefined
+          return (
+            <Fragment key={opened ? `unchanged:${opened}` : messageKey(message, index)}>
+              <MessageItem
+                message={message}
+                openGroup={opened}
+                onToggleGroup={toggleGroup}
+                previous={messages[index - 1]}
+                animateIn={atTail && initial !== null && index >= initial.count}
+                {...rest}
+              />
+              {message.kind === 'user' &&
+                !rest.selection &&
+                receipts.get(message.seq)?.map((item) => (
+                  <div key={item.id} className="my-1 w-[min(460px,92%)] self-start">
+                    <CollaborationCard item={item} botId={rest.botId} bots={bots} />
+                  </div>
+                ))}
+            </Fragment>
+          )
+        }}
       </MessagePages>
     </div>
   )
@@ -92,9 +125,14 @@ function messageKey(message: Message, index: number) {
   return `${message.kind}:${index}`
 }
 
-type ItemProps = Omit<Props, 'messages' | 'receipts' | 'initialPages' | 'snapshot' | 'hasHistory'> & {
+type ItemProps = Omit<
+  Props,
+  'messages' | 'receipts' | 'initialPages' | 'snapshot' | 'hasHistory' | 'before' | 'onLoadEarlier'
+> & {
   message: Message
   previous?: Message
+  openGroup?: string
+  onToggleGroup: (id: string) => void
   animateIn: boolean
 }
 
@@ -104,8 +142,9 @@ function MessageItem(props: ItemProps) {
   const hasFocus = focus && message.items.some((item) => item.kind === 'bot' && item.seq === focus.seq)
   return (
     <UnchangedReports
-      key={message.taskId}
       group={message}
+      isOpen={props.openGroup !== undefined}
+      onToggle={() => props.onToggleGroup(props.openGroup ?? message.taskId)}
       focusNonce={hasFocus ? focus.nonce : undefined}
       isSelecting={selection !== null}
       onRead={onRead}
@@ -152,9 +191,9 @@ function SingleMessage({
     enter,
     onSelection,
   })
-  const actions = (seq: number, text: string) => ({
+  const actions = (seq: number, text: () => string) => ({
     text,
-    onQuote: () => onQuote(seq, text),
+    onQuote: () => onQuote(seq, text()),
     onStartSelection: () => onSelection({ kind: 'start', seq }),
     onDelete: () => onDelete(seq),
   })
@@ -198,7 +237,10 @@ function SingleMessage({
             className="group relative flex flex-col items-end gap-1.5 data-queued:opacity-60"
           >
             {message.kind === 'user' && (
-              <MessageActions {...actions(message.seq, message.text)} className="absolute top-0 right-full pr-1" />
+              <MessageActions
+                {...actions(message.seq, () => message.text)}
+                className="absolute top-0 right-full pr-1"
+              />
             )}
             {message.kind === 'user' && message.sentBy && (
               <span className="flex items-center gap-1 text-xs text-muted">
@@ -241,7 +283,7 @@ function SingleMessage({
             />
             {seq !== undefined && (
               <MessageActions
-                {...actions(seq, message.text)}
+                {...actions(seq, () => readableReply(message.text))}
                 model={message.model}
                 fallbackFrom={message.fallbackFrom}
                 at={message.at}

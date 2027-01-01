@@ -53,6 +53,14 @@ import taskAvatarsEn from './releases/1.0.4/task-avatars-en.webp'
 import taskAvatarsZh from './releases/1.0.4/task-avatars-zh.webp'
 import typedRepliesEn from './releases/1.0.4/typed-replies-en.webp'
 import typedRepliesZh from './releases/1.0.4/typed-replies-zh.webp'
+import mobileAppEn from './releases/1.0.5/mobile-app-en.webp'
+import mobileAppZh from './releases/1.0.5/mobile-app-zh.webp'
+import questionCardEn from './releases/1.0.5/question-card-en.webp'
+import questionCardZh from './releases/1.0.5/question-card-zh.webp'
+import replyChartEn from './releases/1.0.5/reply-chart-en.webp'
+import replyChartZh from './releases/1.0.5/reply-chart-zh.webp'
+import taskApprovalEn from './releases/1.0.5/task-approval-en.webp'
+import taskApprovalZh from './releases/1.0.5/task-approval-zh.webp'
 
 export type ReleaseMedia =
   | { kind: 'image'; src: string; alt: string }
@@ -76,6 +84,17 @@ const words = strings().releases
 
 /** Newest first; the first one is the version running now. */
 export const RELEASES: Release[] = [
+  {
+    version: '1.0.5',
+    date: '2027-01-01',
+    ...words.versions['1.0.5'],
+    highlights: [
+      image(words.highlights.mobileApp, { zh: mobileAppZh, en: mobileAppEn }),
+      image(words.highlights.taskApproval, { zh: taskApprovalZh, en: taskApprovalEn }),
+      image(words.highlights.replyChart, { zh: replyChartZh, en: replyChartEn }),
+      image(words.highlights.questionCard, { zh: questionCardZh, en: questionCardEn }),
+    ],
+  },
   {
     version: '1.0.4',
     date: '2026-12-28',

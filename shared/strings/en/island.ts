@@ -78,6 +78,8 @@ export const island: Strings['island'] = {
     decide: 'Your call',
   },
   asks: {
+    answer: 'Write your answer…',
+    sendAnswer: 'Send answer',
     waiting: (count) => `${count} waiting on you`,
     previous: 'Previous',
     next: 'Next',

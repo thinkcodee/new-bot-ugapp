@@ -1,5 +1,6 @@
 import { BOT_NAME_MAX, type Bot, MAIN_BOT, MAIN_BOT_ID, type NewBot, type SectionByName } from '../../shared/bot'
 import { DISMISSED_KEEP_DAYS, SECTION_NAME_MAX, type SidebarState } from '../../shared/sidebar'
+import { orderedBots } from '../../shared/sidebarView'
 import type { OutfitId } from '../../shared/outfit'
 import { strings } from '../../shared/strings'
 
@@ -10,6 +11,7 @@ export const INITIAL_SIDEBAR: SidebarState = {
   bots: [MAIN_BOT],
   sections: [],
   placement: {},
+  botOrder: [],
   pinned: [MAIN_BOT_ID],
   hidden: [],
   archived: [],
@@ -37,6 +39,20 @@ export function moveToSection(state: SidebarState, id: string, sectionId: string
     archived: state.archived.filter((botId) => botId !== id),
     placement: sectionId === null ? placement : { ...placement, [id]: sectionId },
   }
+}
+
+export function moveBot(state: SidebarState, id: string, targetId: string): SidebarState {
+  if (id === targetId || state.placement[id] !== state.placement[targetId]) return state
+  for (const excluded of [state.pinned, state.hidden, state.archived]) {
+    if (excluded.includes(id) || excluded.includes(targetId)) return state
+  }
+  const botOrder = orderedBots(state).map((bot) => bot.id)
+  const from = botOrder.indexOf(id)
+  const to = botOrder.indexOf(targetId)
+  if (from < 0 || to < 0) return state
+  botOrder.splice(from, 1)
+  botOrder.splice(to, 0, id)
+  return { ...state, botOrder }
 }
 
 /** New section appended after the others, with the bot moved into it. */
@@ -81,10 +97,13 @@ export const addUnread = (state: SidebarState, id: string): SidebarState => ({
 })
 
 /** The user is looking at these bots' chats at `at`: what failed until then is not news to them. */
-export const markSeen = (state: SidebarState, ids: string[], at: number): SidebarState => ({
+const markSeen = (state: SidebarState, ids: string[], at: number): SidebarState => ({
   ...state,
   seenAt: { ...state.seenAt, ...Object.fromEntries(ids.map((id) => [id, at])) },
 })
+
+export const markChatOpened = (state: SidebarState, previousId: string, openedId: string, at: number) =>
+  markSeen(setUnread(state, openedId, false), [previousId, openedId], at)
 
 /** Bots never looked at count as seen at `at`: the failures from before the sidebar showed them are old news. */
 export const markUnseenAsSeen = (state: SidebarState, at: number): SidebarState =>
@@ -174,6 +193,7 @@ export function dismissBot(state: SidebarState, id: string, at: number): Sidebar
     ...state,
     bots: state.bots.filter((candidate) => candidate.id !== id),
     placement,
+    botOrder: drop(state.botOrder),
     pinned: drop(state.pinned),
     hidden: drop(state.hidden),
     archived: drop(state.archived),

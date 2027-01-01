@@ -11,6 +11,8 @@ import { demo } from './en/demo'
 import { demoApps } from './en/demoApps'
 import { desk } from './en/desk'
 import { guide } from './en/guide'
+import { mobileDownload } from './en/mobileDownload'
+import { deviceManager } from './en/deviceManager'
 import { devices } from './en/devices'
 import { harness } from './en/harness'
 import { identities } from './en/identities'
@@ -45,6 +47,8 @@ export const en: Strings = {
   desk,
   guide,
   devices,
+  deviceManager,
+  mobileDownload,
   harness,
   identities,
   island,

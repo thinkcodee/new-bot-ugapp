@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { strings } from '../../shared/strings'
 import { ipcErrorMessage } from '../ipcErrorMessage'
 import { useTasks } from '../TasksContext'
 import { PrimaryButton } from '../ui/Button'
@@ -17,7 +16,6 @@ export function AmendTaskButton({ botId, taskId, revision, text, label, onSent }
   const { amend } = useTasks()
   const [error, setError] = useState('')
   const [isSending, setIsSending] = useState(false)
-  if (!amend) return <span className="text-sm text-muted">{strings().task.amendments.desktop}</span>
   const send = async () => {
     setError('')
     setIsSending(true)

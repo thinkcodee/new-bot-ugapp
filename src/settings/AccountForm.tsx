@@ -7,6 +7,8 @@ import {
   accountProtocol,
   type AccountUse,
   type AccountView,
+  KIMI_PLATFORMS,
+  kimiPlatformAt,
   MODEL_PROTOCOLS,
   type ModelProtocol,
   type ModelServicesView,
@@ -17,6 +19,7 @@ import { strings } from '../../shared/strings'
 import { ProtocolField } from '../ProtocolField'
 import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { MenuField } from '../ui/MenuField'
 import { TextInput } from '../ui/TextInput'
 import { ApiKeyField } from './ApiKeyField'
 import { ConnectionForm, useConnection } from './ConnectionForm'
@@ -66,13 +69,15 @@ export function AccountForm({
   const [feedback, setFeedback] = useState<Feedback>()
   const [preview, setPreview] = useState<{ input: AccountInput; models: string[] }>()
   const [replacement, setReplacement] = useState<string>()
+  const address = draft?.baseURL ?? account?.baseURL ?? service.baseURL
+  const platform = service.id === 'kimi' ? kimiPlatformAt(address) : service
   const fields: AccountDraft = draft ?? {
     name: account?.name ?? '',
-    baseURL: account?.baseURL ?? service.baseURL,
+    baseURL: address,
     apiKey: '',
     protocol: account?.protocol,
     manualModel: account?.manualModel,
-    isAddressShown: service.kind !== 'key' || (account !== null && account.baseURL !== service.baseURL),
+    isAddressShown: service.kind !== 'key' || address !== platform?.baseURL,
   }
   const usedFor = account ? usesOf(services, account) : []
   const isCustom = service.kind === 'custom'
@@ -206,6 +211,21 @@ export function AccountForm({
             />
           )}
           {service.kind === 'local' && <p className="text-sm text-soft">{words.openLocalFirst(service.name)}</p>}
+          {service.id === 'kimi' && (
+            <MenuField
+              label={words.platform}
+              value={platform?.name ?? words.customAddress}
+              disabled={isPending}
+              items={KIMI_PLATFORMS.map((option) => ({
+                label: option.name,
+                detail: new URL(option.baseURL).host,
+                checked: option === platform,
+                onSelect: () => {
+                  if (option !== platform) update({ baseURL: option.baseURL, apiKey: '' })
+                },
+              }))}
+            />
+          )}
           {service.kind === 'key' && keyField}
           {isAddressShown && (
             <FormField
@@ -223,7 +243,7 @@ export function AccountForm({
               onBlur={() => {
                 if (endpoint) update({ ...endpoint, isTypingAddress: false })
               }}
-              placeholder={isCustom ? 'https://…/v1' : service.baseURL}
+              placeholder={isCustom ? 'https://…/v1' : (platform?.baseURL ?? service.baseURL)}
             />
           )}
           {isCustom && (
@@ -232,9 +252,9 @@ export function AccountForm({
           {service.kind !== 'key' && keyField}
           {service.kind === 'key' && (
             <div className="-mt-1.5 flex justify-between text-xs text-muted">
-              {service.keyPage && (
-                <a href={service.keyPage} target="_blank" rel="noreferrer" className="text-accent">
-                  {words.getKeyAt(new URL(service.keyPage).host)}
+              {platform?.keyPage && (
+                <a href={platform.keyPage} target="_blank" rel="noreferrer" className="text-accent">
+                  {words.getKeyAt(new URL(platform.keyPage).host)}
                 </a>
               )}
               {use !== 'search' && !isAddressShown && (

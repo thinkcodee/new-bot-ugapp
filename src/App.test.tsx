@@ -2,7 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAIN_BOT, secretary } from '../shared/bot'
-import { type HarnessEvent, type McpConfigView, type AppBridge, type TaskView } from '../shared/bridge'
+import {
+  type HarnessEvent,
+  type McpConfigView,
+  type AppBridge,
+  type HistoryPage,
+  type TaskView,
+} from '../shared/bridge'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { ModelServicesView } from '../shared/modelServices'
 import { strings } from '../shared/strings'
@@ -211,6 +217,7 @@ function fakeBridge(hasModel = true): AppBridge {
     taskProcess: vi.fn(async () => null),
     answerSkillOffer: vi.fn(async () => {}),
     answerDutyOffer: vi.fn(async () => {}),
+    answerTaskOffer: vi.fn(async () => {}),
     setDutyReview: vi.fn(async () => {}),
     ignoreAsk: vi.fn(async () => {}),
     uploadSkill: vi.fn(async () => null),
@@ -273,10 +280,6 @@ function fakeBridge(hasModel = true): AppBridge {
     usage: vi.fn(async () => EMPTY_USAGE),
     setModelPrice: vi.fn(async () => EMPTY_USAGE),
     onboard: vi.fn(async () => []),
-    getDevices: vi.fn(async () => ({ isLanOn: false, address: null, error: null, devices: [] })),
-    setLanAccess: vi.fn(async () => ({ isLanOn: true, address: 'http://192.168.1.23:4317', error: null, devices: [] })),
-    removeDevice: vi.fn(async () => ({ isLanOn: true, address: 'http://192.168.1.23:4317', error: null, devices: [] })),
-    answerPairing: vi.fn(async () => {}),
     checkForUpdate: vi.fn(async () => ({ version: '1.0.0-beta.1', date: '2026-11-23T00:00:00.000Z', isNewer: false })),
     installUpdate: vi.fn(async () => {}),
     onEvent: (cb) => {
@@ -593,6 +596,45 @@ describe('App on a scripted bridge', () => {
     )
     expect(await screen.findByText('已换成 deepseek-flash')).toBeInTheDocument()
     expect(screen.queryByLabelText('API Key')).not.toBeInTheDocument()
+  })
+
+  it('hides the devices entry without the mobile bridge', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    expect(screen.queryByRole('button', { name: /^设备/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    await screen.findByRole('button', { name: '连接器' })
+    expect(screen.queryByRole('button', { name: '设备' })).not.toBeInTheDocument()
+  })
+
+  it('opens the standalone devices dialog from the rail without enabling access', async () => {
+    const user = userEvent.setup()
+    const setEnabled = vi.fn(async () => {})
+    bridge.mobileAccess = {
+      read: async () => ({ isOn: false, invitation: null, pending: null, bots: [], phones: [] }),
+      subscribe: () => () => {},
+      setEnabled,
+      invite: vi.fn(),
+      inviteRemote: vi.fn(),
+      grantRemotePermissions: vi.fn(),
+      grantExecution: vi.fn(),
+      setRemoteEnabled: vi.fn(),
+      cancel: vi.fn(),
+      answer: vi.fn(),
+      restrict: vi.fn(),
+      revoke: vi.fn(),
+    }
+    renderApp()
+    const entry = screen.getByRole('button', { name: '设备 · 手机连接已关闭' })
+    await user.click(entry)
+    const devices = within(await screen.findByRole('dialog', { name: '设备' }))
+    await user.click(await devices.findByRole('button', { name: '已安装，去配对' }))
+    expect(setEnabled).not.toHaveBeenCalled()
+    await user.click(devices.getByRole('button', { name: '关闭设备窗口' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    await screen.findByRole('button', { name: '连接器' })
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: '设备' })).not.toBeInTheDocument()
   })
 
   it('shows the main model and the saved accounts when the settings open with a model set', async () => {
@@ -1540,6 +1582,20 @@ describe('the message box', () => {
     expect(bridge.send).toHaveBeenNthCalledWith(3, 'chief', '有什么建议', [], null, null)
   })
 
+  it('sends the next queued message even when reading the previous attachment fails', async () => {
+    const user = userEvent.setup()
+    const file = image()
+    const read = Promise.withResolvers<ArrayBuffer>()
+    vi.spyOn(file, 'arrayBuffer').mockReturnValue(read.promise)
+    renderApp()
+    await user.upload(screen.getByLabelText('选择附件'), file)
+    await user.type(box(), '看图{enter}下一条{enter}')
+    expect(bridge.send).not.toHaveBeenCalled()
+    await act(async () => read.reject(new Error('附件读取失败')))
+    expect(bridge.send).toHaveBeenCalledExactlyOnceWith('chief', '下一条', [], null, null)
+    expect(screen.getByText('出错了：附件读取失败')).toBeInTheDocument()
+  })
+
   it('sends a waiting reply without its deleted quote but keeps the quote on a pending answer', async () => {
     const user = userEvent.setup()
     const file = image()
@@ -1726,6 +1782,121 @@ describe('replying to a message', () => {
     expect(screen.getByRole('textbox', { name: '跟 小满 说点什么' })).toBeInTheDocument()
   })
 
+  it('reviews the task scope before accepting once without sending a chat message', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const task = {
+      offer: 'one',
+      sourceSeq: 1,
+      botId: 'chief',
+      title: '发版',
+      brief: '核对后合并 PR 并触发构建',
+      evidence: {
+        github: {
+          repository: 'example/app',
+          pullNumber: 1697,
+          headSha: '809a1ceb',
+          workflow: 'release.yml',
+          branch: 'main',
+        },
+      },
+    }
+    await emit({ kind: 'entry', botId: 'chief', entry: { ...stamp(1), kind: 'user', text: '准备发版' } })
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(2),
+        kind: 'tool',
+        name: 'ask_user',
+        output: { question: '现在发版吗？', answers: ['是', '否'], task },
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: '核对任务' }))
+    const confirmation = screen.getByRole('dialog', { name: '现在发版吗？' })
+    expect(confirmation).toHaveAttribute('open')
+    expect(confirmation).toHaveTextContent(task.brief)
+    expect(confirmation).toHaveTextContent(/example\/app.*#1697.*809a1ceb/)
+    expect(confirmation).toHaveTextContent(/release\.yml.*main/)
+    const dialog = within(confirmation)
+    const reply = Promise.withResolvers<void>()
+    vi.mocked(bridge.answerTaskOffer).mockReturnValueOnce(reply.promise)
+    const agree = dialog.getByRole('button', { name: '同意并执行' })
+    await act(async () => {
+      agree.click()
+      agree.click()
+      dialog.getByRole('button', { name: '不执行' }).click()
+    })
+    expect(agree).toBeDisabled()
+    expect(dialog.getByRole('button', { name: '不执行' })).toBeDisabled()
+    expect(bridge.answerTaskOffer).toHaveBeenCalledExactlyOnceWith('chief', 2, 'one', true)
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(3),
+        kind: 'ask-ignored',
+        ask: 2,
+        isAutomatic: true,
+        taskDecision: { offer: 'one', isAccepted: true, taskId: 'real' },
+      },
+    })
+    await act(async () => {
+      reply.resolve()
+      await reply.promise
+    })
+    expect(await messages().findByText('已同意执行「发版」')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /恢复选项/ })).not.toBeInTheDocument()
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
+  it('recovers the original decision on a retry after a lost approval response', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const task = { offer: 'saved', sourceSeq: 1, botId: 'chief', title: '生成简报', brief: '整理天气' }
+    await emit({ kind: 'entry', botId: 'chief', entry: { ...stamp(1), kind: 'user', text: '帮我整理天气' } })
+    await emit({
+      kind: 'entry',
+      botId: 'chief',
+      entry: {
+        ...stamp(2),
+        kind: 'tool',
+        name: 'ask_user',
+        output: { question: '确认生成简报？', answers: ['确认', '拒绝'], task },
+      },
+    })
+    await user.click(await screen.findByRole('button', { name: '核对任务' }))
+    const dialog = within(screen.getByRole('dialog', { name: '确认生成简报？' }))
+    const approve = dialog.getByRole('button', { name: '同意并执行' })
+    vi.mocked(bridge.answerTaskOffer)
+      .mockRejectedValueOnce(new Error('响应丢失'))
+      .mockResolvedValueOnce([
+        {
+          ...stamp(3),
+          kind: 'ask-ignored',
+          ask: 2,
+          isAutomatic: true,
+          taskDecision: { offer: 'saved', isAccepted: true, taskId: 'saved-id' },
+        },
+        {
+          ...stamp(4),
+          kind: 'tool',
+          name: 'start_task',
+          input: { title: '生成简报', botId: 'chief' },
+          output: { taskId: 'saved-id' },
+        },
+      ])
+    await user.click(approve)
+    expect(await dialog.findByRole('alert')).toHaveTextContent('响应丢失')
+    await user.click(approve)
+    expect(await messages().findByText('已同意执行「生成简报」')).toBeInTheDocument()
+    expect(vi.mocked(bridge.answerTaskOffer).mock.calls).toEqual([
+      ['chief', 2, 'saved', true],
+      ['chief', 2, 'saved', true],
+    ])
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
+
   it('keeps a closed question recoverable when reopening fails', async () => {
     const user = userEvent.setup()
     renderApp()
@@ -1762,6 +1933,39 @@ describe('replying to a message', () => {
         output: { question, answers: ['好', '不行'], replaces },
       },
     })
+
+  it('keeps each answer on its question and only pages when the arrow keys are outside the editor', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await ask(1, '明天发吗？', [])
+    await ask(2, '发到群里吗？', [])
+    const answer = () => screen.getByRole('textbox', { name: '写下你的回答…' })
+    await user.click(messages().getByRole('button', { name: /^明天发吗/ }))
+    await user.type(answer(), '周发{ArrowLeft}五{ArrowRight}')
+    expect(answer()).toHaveValue('周五发')
+    await user.click(screen.getByRole('button', { name: '下一件' }))
+    expect(answer()).toHaveValue('')
+    await user.type(answer(), '私发')
+    await user.click(screen.getByRole('button', { name: '上一件' }))
+    expect(answer()).toHaveValue('周五发')
+    await user.click(screen.getByRole('button', { name: '发送回答' }))
+    expect(bridge.send).toHaveBeenCalledWith('chief', '周五发', [], 1, null)
+    expect(answer()).toHaveValue('私发')
+  })
+
+  it('keeps unfinished card text recoverable when a new question replaces it', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    const chat = screen.getByRole('textbox', { name: '跟 小满 说点什么' })
+    await user.type(chat, '另一件事')
+    await ask(1, '明天发吗？', [])
+    await user.type(screen.getByRole('textbox', { name: '写下你的回答…' }), '等我看过再发')
+    await ask(2, '周五发吗？', [1])
+    expect(chat).toHaveTextContent('另一件事')
+    await user.click(screen.getByRole('button', { name: /切换草稿/ }))
+    expect(screen.getByRole('textbox', { name: '回复…' })).toHaveTextContent('等我看过再发')
+    expect(bridge.send).not.toHaveBeenCalled()
+  })
 
   it('keeps a draft for a replaced question until the user chooses where to send it', async () => {
     const user = userEvent.setup()
@@ -2199,10 +2403,47 @@ describe('the island at the top of the chat', () => {
     expect(screen.getByText('75 次')).toBeInTheDocument()
   })
 
+  it('only requests a debug context for the bot the user settles on', async () => {
+    vi.useFakeTimers()
+    renderApp()
+    await emit({ kind: 'open-bot', botId: 'fitness' })
+    await emit({ kind: 'open-bot', botId: 'travel' })
+    expect(bridge.context).not.toHaveBeenCalled()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(bridge.context).toHaveBeenCalledExactlyOnceWith('travel')
+  })
+
+  it('lets a live context supersede an outstanding automatic read before it starts', async () => {
+    vi.useFakeTimers()
+    renderApp()
+    const measured = { ...demoContext([], ''), measured: { input: 734, output: 0, cached: 0 } }
+    await emit({ kind: 'context', botId: 'chief', context: measured })
+    await act(async () => vi.advanceTimersByTimeAsync(2000))
+    expect(bridge.context).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /上下文\s*734/ })).toBeInTheDocument()
+  })
+
+  it('refreshes a cached context gauge after the user stays in a chat', async () => {
+    vi.useFakeTimers()
+    const estimate = (input: number) => ({ ...demoContext([], ''), measured: { input, output: 0, cached: 0 } })
+    vi.mocked(bridge.context).mockResolvedValueOnce(estimate(734)).mockResolvedValueOnce(estimate(826))
+    renderApp()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    await emit({ kind: 'open-bot', botId: 'fitness' })
+    await emit({ kind: 'open-bot', botId: 'chief' })
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByRole('button', { name: /上下文\s*734/ })).toBeInTheDocument()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(screen.getByRole('button', { name: /上下文\s*826/ })).toBeInTheDocument()
+  })
+
   it('keeps a measured context when the initial estimate returns after it', async () => {
+    vi.useFakeTimers()
     const estimate = Promise.withResolvers<ReturnType<typeof demoContext>>()
     vi.mocked(bridge.context).mockReturnValueOnce(estimate.promise)
     renderApp()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(bridge.context).toHaveBeenCalledWith('chief')
     const measured = { ...demoContext([], ''), measured: { input: 734, output: 0, cached: 0 } }
     await emit({ kind: 'context', botId: 'chief', context: measured })
     await act(async () => estimate.resolve(demoContext([], '')))
@@ -2210,30 +2451,39 @@ describe('the island at the top of the chat', () => {
   })
 
   it('shows the previous gauge without bringing back the old prompt while a bot reloads', async () => {
+    vi.useFakeTimers()
     const refresh = Promise.withResolvers<ReturnType<typeof demoContext>>()
     const original = { ...demoContext([], '', 'old-model'), measured: { input: 734, output: 0, cached: 0 } }
-    vi.mocked(bridge.context)
-      .mockResolvedValueOnce(original)
-      .mockResolvedValueOnce(null)
-      .mockReturnValueOnce(refresh.promise)
+    vi.mocked(bridge.context).mockResolvedValueOnce(original).mockReturnValueOnce(refresh.promise)
     renderApp()
     const gauge = { name: /上下文\s*734/ }
-    await screen.findByRole('button', gauge)
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByRole('button', gauge)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /健身教练/ }))
     expect(screen.queryByRole('button', gauge)).not.toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('group', { name: '置顶区' })).getByRole('button', { name: /小满/ }))
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(bridge.context).toHaveBeenCalledExactlyOnceWith('chief')
     fireEvent.click(screen.getByRole('button', gauge))
+    expect(bridge.context).toHaveBeenCalledTimes(2)
+    expect(bridge.context).toHaveBeenLastCalledWith('chief')
     expect(screen.queryByText(/old-model/)).not.toBeInTheDocument()
     await act(async () => refresh.resolve(demoContext([], '', 'current-model')))
+    await act(async () => vi.advanceTimersByTimeAsync(2000))
+    expect(bridge.context).toHaveBeenCalledTimes(2)
     expect(screen.getByText(/current-model/)).toBeInTheDocument()
   })
 
   it('reports context errors only for the visit that requested them', async () => {
+    vi.useFakeTimers()
     const previous = Promise.withResolvers<null>()
     vi.mocked(bridge.context).mockReturnValueOnce(previous.promise).mockRejectedValueOnce(new Error('current visit'))
     renderApp()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(bridge.context).toHaveBeenCalledWith('chief')
     fireEvent.click(screen.getByRole('button', { name: /健身教练/ }))
-    expect(await screen.findByText(/current visit/)).toBeInTheDocument()
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(screen.getByText(/current visit/)).toBeInTheDocument()
     await act(async () => previous.reject(new Error('previous visit')))
     expect(screen.queryByText(/previous visit/)).not.toBeInTheDocument()
   })
@@ -2795,4 +3045,101 @@ describe('新手指引', () => {
     expect(screen.queryByRole('button', { name: /^新手指引/ })).not.toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: '跟 小满 说点什么' })).toBeInTheDocument()
   })
+})
+
+it('reloads only the latest page after eviction and never backfills history on ordinary desktop switches', async () => {
+  vi.useFakeTimers()
+  const page = vi.fn(async (botId: string, before?: number): Promise<HistoryPage> => {
+    if (before !== undefined) return { entries: [] }
+    return {
+      entries: Array.from({ length: botId === 'chief' ? 64 : 1 }, (_, index) => ({
+        kind: 'user',
+        ...stamp(37 + index),
+        text: `${botId} ${37 + index}`,
+      })),
+      prior: {
+        beforeSeq: 37,
+        joinedAt: 1,
+        decisions: [],
+        tally: { total: 0, messages: 36, flowsSaved: 0, flowRuns: 0, completed: [] },
+      },
+    }
+  })
+  bridge.historyPage = page
+  renderApp()
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  const others = ['content', 'repo', 'support', 'travel', 'fitness']
+  for (const botId of others) await emit({ kind: 'open-bot', botId })
+  const chief = () => within(screen.getByRole('group', { name: '置顶区' })).getByRole('button', { name: /小满/ })
+  fireEvent.click(chief())
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(screen.getByText('chief 100')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /健身教练/ }))
+  expect(screen.getByText('fitness 37')).toBeInTheDocument()
+  fireEvent.click(chief())
+  await act(async () => vi.advanceTimersByTimeAsync(2000))
+  expect(bridge.history).not.toHaveBeenCalled()
+  expect(page.mock.calls.map(([botId, before]) => [botId, before])).toEqual(
+    ['chief', ...others, 'chief'].map((botId) => [botId, undefined]),
+  )
+  expect(screen.getByText('chief 100')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '加载更早的消息' })).toBeInTheDocument()
+})
+
+it('only reads pages on desktop switches and can jump straight into an earlier hit in a cached chat', async () => {
+  const text = '分页锚点'
+  const hit = { botId: 'chief', seq: 1, kind: 'bot' as const, at: 1, snippet: [{ text, marked: true }] }
+  const latest = { kind: 'bot' as const, seq: 100, at: 100, text: '新一页' }
+  const prior = {
+    beforeSeq: 100,
+    joinedAt: 1,
+    decisions: [],
+    tally: { total: 0, messages: 0, flowsSaved: 0, flowRuns: 0, completed: [] },
+  }
+  bridge.historyPage = vi.fn(async (botId: string) =>
+    botId === 'chief' ? { entries: [latest], prior } : { entries: [] },
+  )
+  vi.mocked(bridge.history).mockResolvedValue([{ kind: 'bot', seq: 1, at: 1, text }, latest])
+  vi.mocked(bridge.searchChats).mockResolvedValue({
+    groups: [{ botId: 'chief', count: 1, latestAt: hit.at, hits: [hit] }],
+    elapsedMs: 1,
+  })
+  const user = userEvent.setup()
+  Element.prototype.scrollIntoView = vi.fn()
+  renderApp()
+  expect(await screen.findByText('新一页')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: /健身教练/ }))
+  expect(bridge.historyPage).toHaveBeenCalledTimes(2)
+  expect(bridge.history).not.toHaveBeenCalled()
+  await user.type(screen.getByRole('searchbox', { name: '搜索 Bot 和聊天记录' }), text)
+  await user.click(await screen.findByText(text))
+  expect(await within(screen.getByTestId('messages')).findByText(text)).toHaveProperty('tagName', 'MARK')
+  expect(bridge.history).toHaveBeenCalledOnce()
+  expect(bridge.history).toHaveBeenCalledWith('chief')
+})
+
+it('announces earlier page failures without replacing send errors and removes the warning after a retry', async () => {
+  const user = userEvent.setup()
+  const latest = { kind: 'bot' as const, seq: 2, at: 2, text: '最新一条消息' }
+  const prior = {
+    beforeSeq: 2,
+    joinedAt: 1,
+    decisions: [],
+    tally: { total: 0, messages: 0, flowsSaved: 0, flowRuns: 0, completed: [] },
+  }
+  bridge.historyPage = vi
+    .fn(async (): Promise<HistoryPage> => ({ entries: [{ ...latest, seq: 1, text: '更早的一条消息' }] }))
+    .mockResolvedValueOnce({ entries: [latest], prior })
+    .mockRejectedValueOnce(new Error('暂时不可读'))
+  renderApp()
+  await screen.findByText('最新一条消息')
+  await emit({ kind: 'error', botId: 'chief', message: '消息暂时未发出' })
+  const earlier = () => screen.getByRole('button', { name: '加载更早的消息' })
+  await user.click(earlier())
+  expect(await screen.findByRole('alert')).toHaveTextContent('暂时不可读')
+  expect(screen.getByText(/消息暂时未发出/)).toBeInTheDocument()
+  await user.click(earlier())
+  expect(await screen.findByText('更早的一条消息')).toBeInTheDocument()
+  expect(screen.queryByText(/暂时不可读/)).not.toBeInTheDocument()
+  expect(screen.getByText(/消息暂时未发出/)).toBeInTheDocument()
 })

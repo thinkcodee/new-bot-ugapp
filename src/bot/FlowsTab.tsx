@@ -4,7 +4,7 @@ import { strings } from '../../shared/strings'
 import { useNavigation } from '../NavigationContext'
 import { dateTimeLabel } from '../timeLabel'
 import { PanelAddRow, PanelCard } from './PanelCard'
-import { ModelTag } from './PanelModels'
+import { ModelTag } from './ModelTag'
 
 const TEACH_TEXT = strings().bot.flows.teachStarter
 

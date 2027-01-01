@@ -8,6 +8,7 @@ import { strings } from '../../shared/strings'
 interface Props {
   count: number
   isAll: boolean
+  isReading: boolean
   copyText: () => string // the picked messages as text, a paragraph each
   onSelectAll?: () => void // all of them, or none once all are picked
   onShare: () => void
@@ -16,10 +17,10 @@ interface Props {
 }
 
 /** Takes the message box's place in selection mode: how many messages are picked and what to do with them. */
-export function SelectBar({ count, isAll, copyText, onSelectAll, onShare, onDelete, onExit }: Props) {
+export function SelectBar({ count, isAll, isReading, copyText, onSelectAll, onShare, onDelete, onExit }: Props) {
   const words = strings().chat.selection
   const [copied, copy] = useCopy()
-  const isEmpty = count === 0
+  const isEmpty = isReading || count === 0
   return (
     <motion.div
       {...ENTER}

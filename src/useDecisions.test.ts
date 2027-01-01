@@ -32,7 +32,14 @@ const asked = (seq: number): Entry => ({
 const decisionsOf = (onIgnore: () => Promise<boolean>) =>
   renderHook<ReturnType<typeof useDecisions>, number[]>(
     (answering: number[]) =>
-      useDecisions({ botId: 'chief', entries: [asked(1), asked(2)], answering, onReply: () => true, onIgnore }),
+      useDecisions({
+        botId: 'chief',
+        entries: [asked(1), asked(2)],
+        answering,
+        answerDraft: () => ({ text: '', onChange: () => {}, sendKey: 'enter' }),
+        onReply: () => true,
+        onIgnore,
+      }),
     { initialProps: [] },
   )
 

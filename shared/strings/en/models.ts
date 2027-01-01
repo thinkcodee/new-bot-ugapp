@@ -66,6 +66,9 @@ export const models: Strings['models'] = {
     hideKey: 'Hide key',
     showKey: 'Show key',
     address: 'API address',
+    platform: 'Service type',
+    kimiCode: 'Kimi Code (subscription)',
+    kimiOpenPlatform: 'Open Platform (pay as you go)',
     protocol: 'API protocol',
     manualModel: 'Model ID',
     manualHint: 'This API did not list any models. Enter a model ID manually.',
@@ -77,7 +80,7 @@ export const models: Strings['models'] = {
     test: 'Test connection',
     testModel: 'Test model',
     testHint:
-      'This sends one test message to the model and may incur a small charge. Your chat history stays private and your main model stays the same.',
+      'This sends one test message and may incur a small charge. It won’t send your chat history or change your main model. This test only checks for a text reply. It does not test tool calls.',
     sendTest: 'Send test',
     testing: 'Testing…',
     testSuccess: (model) => `${model} replied to the test message`,

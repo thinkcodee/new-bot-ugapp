@@ -3,6 +3,24 @@ import type { Strings } from '../../strings'
 
 export const releases: Strings['releases'] = {
   versions: {
+    '1.0.5': {
+      title: 'Mobile beta, task approvals and charts',
+      others: [
+        'Version 1.0.5 upgrades the database on first launch. Version 1.0.4 can’t open the upgraded database or restore backups made after the upgrade. If you might need to go back, export a copy before updating',
+        'Local browser access has been removed. The mobile app currently pairs only with Macs. If you used a browser, pair again in the app. Importing data or restoring a backup also requires pairing again and cancels pending task requests',
+        'With permission to delegate tasks, choose “Send task to computer” in a phone chat. Confirm the Mac, the bot and the text to send. Progress and results appear in the original chat',
+        'Once a phone can send messages, you can enable Mac execution under Local permissions. Messages to shared bots can then trigger file changes and commands on your Mac. Only enable this for a phone you trust',
+        'To connect while you’re away, join the same Tailscale network and set up remote access while your paired phone and Mac are on the same Wi-Fi. Remote Mac execution requires separate approval. Keep your Mac awake with the app running and “Allow phones” turned on',
+        'The Android beta checks for updates automatically. Tap “Update now” to download and verify the APK, then confirm installation in the system prompt',
+        'Long chats open on the latest page. Scroll up to load earlier messages. When you switch back to a recent chat, cached messages don’t need to reload',
+        'Press and hold a bot in a sidebar section or in Other, then drag it up or down. The new order is saved when you let go',
+        'Chat tells you when a task is queued or couldn’t start. If a file change, tool call or GitHub action can’t be verified, you’ll be prompted to check the result before trying again',
+        'The “Test connection” dialog now explains that it checks text replies only. It doesn’t test tool calls',
+        'The first time the app reads an MCP configuration containing headers or environment variables, it encrypts the entire file. If system key storage is unavailable, the app keeps the original and alerts you. Older versions and other tools may not be able to read the encrypted file',
+        'On Mac, the cleanup prompt shows the paths of both the app you’ll keep and the one that will move to the Trash',
+        'The Windows system tray icon is larger',
+      ],
+    },
     '1.0.4': {
       title: 'Task avatars and faster chats',
       others: [
@@ -151,6 +169,26 @@ export const releases: Strings['releases'] = {
     },
   },
   highlights: {
+    mobileApp: {
+      title: 'Use bots on your phone or connect to your Mac',
+      text: 'Create bots, connect a model and chat right on your phone. On Mac, open Devices above Settings in the sidebar. Scan with your phone camera to install via TestFlight on iPhone or download the Android APK from our website. To pair, join the same Wi-Fi, choose “Already installed? Pair now” and scan the invitation in the app. On your Mac, enter the six-digit code from your phone and choose bots and permissions. Only names are shared by default.',
+      alt: 'The Mac Devices window shows three steps to download the app, pair this Mac and confirm access. The iPhone tab shows the TestFlight QR code, with Android beside it',
+    },
+    taskApproval: {
+      title: 'Review a task before it runs',
+      text: 'When a bot asks for approval, choose “Review task” on your computer to see who will do the work, the full instructions and any checks on completion. “Approve and run” authorizes just that task. Typing “yes” or answering on your phone won’t approve it. The request expires after 30 minutes or when you send another message in the same chat.',
+      alt: 'Feedback bot asks Report bot to find the top three issues in 23 reports. The dialog lists Reports/Weekly feedback.md for verification and offers Decline and Approve and run',
+    },
+    replyChart: {
+      title: 'Explore charts in chat',
+      text: 'Desktop replies can include trend charts, metric ranges and layered diagrams. On a weekly usage chart, click any day to see its value and how it compares with the reference range. Choose “View chart data” for all the numbers. Copied replies, quotes and paired phones show the data as text.',
+      alt: 'Thursday is selected on a weekly usage chart. Its 86 credits exceed the reference range of 30 to 60. There are 380 credits left for the month',
+    },
+    questionCard: {
+      title: 'Write your own answer on a question card',
+      text: 'If none of the options fit, open the question on the island and type below the choices. Your reply automatically quotes the question. Each question keeps its own draft when you switch questions or bots, and your chat draft stays intact.',
+      alt: 'Report bot asks which feedback to include. Below “All feedback” and “Just the summary”, a draft reads “Only quote the 3 reports about slow sync.”',
+    },
     taskAvatars: {
       title: 'See which bot is handling each task',
       text: 'Bots now specify who will run a task when they start it. Look for the assigned bot’s avatar on the task card, on its island, in Activity and in the live task view. Tasks handed to a coding agent still show its logo.',

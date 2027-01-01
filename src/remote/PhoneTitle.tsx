@@ -16,13 +16,14 @@ interface Props {
   bots: Bot[] // whose duty or skills a card is about
   thread: TrustSource
   decisions: Decisions
+  onAnswerDuty: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
 }
 
 /**
  * The chat's title on a phone, in place of the island: a phone has an island of its own right above it. What waits on
  * the user is a blue count beside it, which drops the island's card below it.
  */
-export function PhoneTitle({ bot, bots, thread, decisions }: Props) {
+export function PhoneTitle({ bot, bots, thread, decisions, onAnswerDuty }: Props) {
   const { level } = useTrust(thread)
   const ref = useRef<HTMLDivElement>(null)
   const [looking, setLooking] = useState<{ botId: string; seq: number } | null>(null)
@@ -67,6 +68,7 @@ export function PhoneTitle({ bot, bots, thread, decisions }: Props) {
           <DroppedCard key={shown.seq}>
             <AskCard
               decision={shown}
+              draft={decisions.answerDraft(shown)}
               pending={pending}
               bots={bots}
               chatBotId={bot.id}
@@ -83,7 +85,15 @@ export function PhoneTitle({ bot, bots, thread, decisions }: Props) {
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {looked && <AskDialog decision={looked} bot={bot} bots={bots} onClose={() => setLooking(null)} />}
+        {looked && (
+          <AskDialog
+            decision={looked}
+            bot={bot}
+            bots={bots}
+            onAnswerDuty={onAnswerDuty}
+            onClose={() => setLooking(null)}
+          />
+        )}
       </AnimatePresence>
     </div>
   )

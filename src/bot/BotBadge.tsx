@@ -10,12 +10,11 @@ import { levelEffectOf, type Trust, tierOf } from '../../shared/trust'
 import { type TrustSource, useTrust } from '../useTrust'
 import { ELAPSED_REFRESH_MS } from '../elapsedLabel'
 import { TrustRing } from '../island/TrustRing'
+import type { PanelTab } from '../panelTab'
 import { useNow } from '../ui/useNow'
 import { AvatarEditor } from './AvatarEditor'
-import { BotAvatar } from './BotAvatar'
 import { BotDesk } from './BotDesk'
 import { BotNameField } from './BotNameField'
-import type { PanelTab } from './BotPanel'
 import type { Look } from './LookPicker'
 import { ShapePattern } from './ShapePattern'
 import { locale } from '../../shared/language'
@@ -33,11 +32,10 @@ const BAR_SLOT = 4
 interface Props extends TrustSource {
   bot: Bot
   panel: PanelData // what its desk on the back is drawn from
-  // absent on a paired device: the computer keeps the sidebar, so the name and the look are shown, not changed
-  onRename?: (name: string) => void
-  onPickLook?: (look: Look) => void
-  onPickAvatar?: (avatar: string | undefined) => void
-  onPickOutfit?: (outfit: OutfitId[]) => void
+  onRename: (name: string) => void
+  onPickLook: (look: Look) => void
+  onPickAvatar: (avatar: string | undefined) => void
+  onPickOutfit: (outfit: OutfitId[]) => void
   onOpenTab: (tab: PanelTab) => void
 }
 
@@ -102,26 +100,16 @@ export function BotBadge(props: Props) {
             <Band shape={bot.shape} level={trust.level} />
             <div className="relative mx-auto -mt-12 w-fit rounded-full bg-surface p-1">
               <TrustRing trust={trust} size={88}>
-                {onPickLook && onPickAvatar && onPickOutfit ? (
-                  <AvatarEditor
-                    bot={bot}
-                    level={trust.level}
-                    onPick={onPickLook}
-                    onPickAvatar={onPickAvatar}
-                    onPickOutfit={onPickOutfit}
-                  />
-                ) : (
-                  <BotAvatar bot={bot} size={64} />
-                )}
+                <AvatarEditor
+                  bot={bot}
+                  level={trust.level}
+                  onPick={onPickLook}
+                  onPickAvatar={onPickAvatar}
+                  onPickOutfit={onPickOutfit}
+                />
               </TrustRing>
             </div>
-            {onRename ? (
-              <BotNameField key={bot.name} name={bot.name} onRename={onRename} />
-            ) : (
-              <p className="mx-auto mt-1 max-w-full px-2.5 py-0.5 text-center text-xl font-medium break-words">
-                {bot.name}
-              </p>
-            )}
+            <BotNameField key={bot.name} name={bot.name} onRename={onRename} />
             <Rank trust={trust} />
             <dl className="mx-4 mt-3.5 grid grid-cols-3 divide-x divide-line border-t border-dashed border-line pt-3">
               <Field label={words.onTheJob} title={words.joinedOn(fullDateLabel(joinedAt))}>

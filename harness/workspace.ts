@@ -70,11 +70,9 @@ export function createWorkspace(root: string, previousLibrary?: string) {
         return false // outside the library, a symlink loop or no permission: not a file to offer
       }
     },
-    list(dir = '.') {
-      return fs
-        .readdirSync(locate(dir), { withFileTypes: true })
-        .filter((d) => !d.name.startsWith('.'))
-        .map((d) => (d.isDirectory() ? `${d.name}/` : d.name))
+    async list(dir = '.') {
+      const entries = await fs.promises.readdir(locate(dir), { withFileTypes: true })
+      return entries.filter((d) => !d.name.startsWith('.')).map((d) => (d.isDirectory() ? `${d.name}/` : d.name))
     },
     read(target: string, offset: number, { fileMegabytes, readWindowChars }: Limits) {
       return textWindow(readText(target, fileMegabytes), offset, readWindowChars)

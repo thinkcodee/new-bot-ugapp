@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from 'react'
 import { canControlTask, TASK_AMENDMENT_MAX_CHARS, type TaskView } from '../../shared/bridge'
-import { useTasks } from '../TasksContext'
 import { AmendTaskButton } from './AmendTaskButton'
 import { strings } from '../../shared/strings'
 import type { TaskPhase } from '../taskPhase'
@@ -25,7 +24,6 @@ interface Props {
 export function TaskFooter({ botId, task, phase, name, isConfirming, onConfirming, onStop, onFill }: Props) {
   const words = strings().task.footer
   const changes = strings().task.amendments
-  const { amend } = useTasks()
   const [draft, setDraft] = useState<{ text: string; revision: number } | null>(null)
   const revision = task.amendments?.length ?? 0
   if (isConfirming)
@@ -109,7 +107,7 @@ export function TaskFooter({ botId, task, phase, name, isConfirming, onConfirmin
       return (
         <Bar>
           {line(phase === 'waiting' ? words.waiting : task.deadline ? words.deadline(clockLabel(task.deadline)) : null)}
-          {amend && <Button onClick={() => setDraft({ text: '', revision })}>{changes.edit}</Button>}
+          <Button onClick={() => setDraft({ text: '', revision })}>{changes.edit}</Button>
           <button
             type="button"
             onClick={() => onConfirming(true)}

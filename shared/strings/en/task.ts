@@ -131,7 +131,6 @@ export const task: Strings['task'] = {
     pending: 'Waiting for delivery',
     delivered: 'Delivered to task',
     missed: 'Not delivered',
-    desktop: 'Confirm this update on the computer.',
   },
   footer: {
     deadline: (at) => `Stops by ${at}`,

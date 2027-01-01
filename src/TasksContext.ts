@@ -9,11 +9,12 @@ export interface Tasks {
   processOf: (botId: string, taskId: string) => TaskProcess | undefined // undefined until it was read or took a step
   collaborations?: Collaboration[]
   answerCollaboration?: AppBridge['answerCollaboration']
+  answerTaskOffer?: AppBridge['answerTaskOffer']
   reviewRoutineReports?: AppBridge['reviewRoutineReports']
   taskConclusion: AppBridge['taskConclusion']
   mainModel: string | null // what a task without a model of its own runs on
   runningLimit: number // how many run at once; the rest wait
-  amend?: AppBridge['amendTask']
+  amend: AppBridge['amendTask']
   stop: (botId: string, taskId: string) => void
 }
 

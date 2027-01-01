@@ -31,10 +31,22 @@ const pathsOf = (files: Map<string, Buffer>) => [...files.keys()].sort()
 async function fetchOne(input: string) {
   const [skill, ...others] = await fetchSkills(input)
   if (!skill || others.length) throw new Error(`expected one skill at ${input}`)
-  return { folderName: skill.folderName, ...skill.read() }
+  return { folderName: skill.folderName, ...(await skill.read()) }
 }
 
 describe('a folder on this computer', () => {
+  it('keeps directory scans off the main thread while discovering nested skills', async () => {
+    writeTree(dir, { 'one/pdf/SKILL.md': SKILL })
+    const scan = vi.spyOn(fs, 'readdirSync').mockImplementation(() => {
+      throw new Error('Cannot wait for a folder on the main thread')
+    })
+    try {
+      expect((await fetchOne(dir)).folderName).toBe('pdf')
+    } finally {
+      scan.mockRestore()
+    }
+  })
+
   it('reads a skill folder', async () => {
     writeTree(dir, { 'SKILL.md': SKILL, 'scripts/fill.py': 'print(1)' })
     const skill = await fetchOne(dir)
@@ -59,7 +71,7 @@ describe('a folder on this computer', () => {
     writeTree(dir, { 'a/SKILL.md': SKILL, 'a/examples/b/SKILL.md': SKILL, 'c/SKILL.md': SKILL })
     const [a, c, ...others] = await fetchSkills(dir)
     expect([a?.folderName, c?.folderName, others]).toEqual(['a', 'c', []])
-    expect(pathsOf(a?.read().files ?? new Map())).toEqual(['SKILL.md', 'examples/b/SKILL.md'])
+    expect(pathsOf((await a?.read())?.files ?? new Map())).toEqual(['SKILL.md', 'examples/b/SKILL.md'])
   })
 
   it('leaves out version control and macOS litter', async () => {
@@ -96,22 +108,22 @@ describe('a folder on this computer', () => {
 })
 
 describe('what the user picked to upload', () => {
-  const namesOf = (picked: string) => pickedSkills(picked).map((skill) => skill.folderName)
+  const namesOf = async (picked: string) => (await pickedSkills(picked)).map((skill) => skill.folderName)
 
-  it('finds every skill in a folder that holds several, each read with its own files', () => {
+  it('finds every skill in a folder that holds several, each read with its own files', async () => {
     writeTree(dir, { 'README.md': 'x', 'pdf/SKILL.md': SKILL, 'pdf/fill.py': 'x', 'xlsx/SKILL.md': SKILL })
-    const [pdf, xlsx] = pickedSkills(dir)
+    const [pdf, xlsx] = await pickedSkills(dir)
     expect([pdf?.folderName, xlsx?.folderName]).toEqual(['pdf', 'xlsx'])
-    expect(pathsOf(pdf?.read().files ?? new Map())).toEqual(['SKILL.md', 'fill.py'])
-    expect(xlsx?.read().source).toEqual({ kind: 'local', root: dir, path: path.join(dir, 'xlsx') })
+    expect(pathsOf((await pdf?.read())?.files ?? new Map())).toEqual(['SKILL.md', 'fill.py'])
+    expect((await xlsx?.read())?.source).toEqual({ kind: 'local', root: dir, path: path.join(dir, 'xlsx') })
   })
 
-  it('takes a skill folder as the one skill, whatever is nested in it', () => {
+  it('takes a skill folder as the one skill, whatever is nested in it', async () => {
     writeTree(dir, { 'SKILL.md': SKILL, 'examples/other/SKILL.md': SKILL })
-    expect(pickedSkills(dir)).toHaveLength(1)
+    expect(await pickedSkills(dir)).toHaveLength(1)
   })
 
-  it('reads the skills in a .zip, leaving out the litter macOS puts in one', () => {
+  it('reads the skills in a .zip, leaving out the litter macOS puts in one', async () => {
     const archive = path.join(dir, 'skills.zip')
     fs.writeFileSync(
       archive,
@@ -122,25 +134,25 @@ describe('what the user picked to upload', () => {
         { path: 'skills-main/xlsx/SKILL.md', text: SKILL },
       ]),
     )
-    expect(namesOf(archive)).toEqual(['pdf', 'xlsx'])
-    expect(pathsOf(pickedSkills(archive)[0]?.read().files ?? new Map())).toEqual(['SKILL.md'])
+    expect(await namesOf(archive)).toEqual(['pdf', 'xlsx'])
+    expect(pathsOf((await (await pickedSkills(archive))[0]?.read())?.files ?? new Map())).toEqual(['SKILL.md'])
   })
 
-  it('names a skill at the top of a .skill file after the file', () => {
+  it('names a skill at the top of a .skill file after the file', async () => {
     const archive = path.join(dir, 'pdf-tools.skill')
     fs.writeFileSync(archive, makeZip([{ path: 'SKILL.md', text: SKILL }]))
-    expect(namesOf(archive)).toEqual(['pdf-tools'])
+    expect(await namesOf(archive)).toEqual(['pdf-tools'])
   })
 
-  it('refuses an archive with a path out of its folder', () => {
+  it('refuses an archive with a path out of its folder', async () => {
     const archive = path.join(dir, 'evil.zip')
     fs.writeFileSync(archive, makeZip([{ path: '../SKILL.md', text: SKILL }]))
-    expect(() => pickedSkills(archive)).toThrow('不安全')
+    await expect(pickedSkills(archive)).rejects.toThrow('不安全')
   })
 
-  it('says when there is no skill', () => {
+  it('says when there is no skill', async () => {
     writeTree(dir, { 'README.md': 'x' })
-    expect(() => pickedSkills(dir)).toThrow('找不到 SKILL.md')
+    await expect(pickedSkills(dir)).rejects.toThrow('找不到 SKILL.md')
   })
 })
 
@@ -184,7 +196,12 @@ describe('a GitHub link', () => {
   it('finds every skill of a repository, each from its own folder', async () => {
     serveRepo({ 'skills/pdf/SKILL.md': SKILL, 'skills/xlsx/SKILL.md': SKILL })
     const [, xlsx] = await fetchSkills('https://github.com/anthropics/skills')
-    expect(xlsx?.read().source).toEqual({ kind: 'github', repo: 'anthropics/skills', path: 'skills/xlsx', ref: COMMIT })
+    expect((await xlsx?.read())?.source).toEqual({
+      kind: 'github',
+      repo: 'anthropics/skills',
+      path: 'skills/xlsx',
+      ref: COMMIT,
+    })
   })
 
   it('tries a branch whose name has a slash in it', async () => {

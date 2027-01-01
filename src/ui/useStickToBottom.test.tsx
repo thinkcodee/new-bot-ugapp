@@ -16,9 +16,9 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-function Scroller({ chat, ready = true }: { chat: string; ready?: boolean }) {
+function Scroller({ chat, ready = true, before }: { chat: string; ready?: boolean; before?: number }) {
   const ref = useRef<HTMLDivElement>(null)
-  useStickToBottom(ref, chat, ready)
+  useStickToBottom(ref, chat, ready, before)
   return (
     <div ref={ref} data-testid="scroller">
       <div />
@@ -180,4 +180,21 @@ it('restores a return position after an evicted conversation has reloaded, only 
   rerender(<Returner chat="c" ready={false} />)
   rerender(<Returner chat="d" ready />)
   expect(element.scrollTop).toBe(1200)
+})
+
+it('preserves the reading position as older pages are added at the start', () => {
+  const { rerender } = render(<Scroller chat="a" before={65} />)
+  const element = screen.getByTestId('scroller')
+  const height = { value: 900 }
+  layOut(element, height)
+  element.scrollTop = 100
+  fireEvent.scroll(element)
+  height.value = 2100
+  rerender(<Scroller chat="a" before={33} />)
+  expect(element.scrollTop).toBe(1300)
+  element.scrollTop = 220
+  fireEvent.scroll(element)
+  height.value = 3900
+  rerender(<Scroller chat="a" />)
+  expect(element.scrollTop).toBe(2020)
 })

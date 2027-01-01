@@ -34,7 +34,7 @@ interface Props {
 
 /** The island opened in debug mode: what the bot sends the model, how its last runs went, what it changed. */
 export function DebugCard({ bot, trust, entries, context, traces, tab, onTab, onDebugChange }: Props) {
-  const changes = useMemo(() => changesOf(entries), [entries])
+  const changes = useMemo(() => (tab === 'changes' ? changesOf(entries) : []), [entries, tab])
 
   const content = (): ReactNode => {
     switch (tab) {

@@ -6,7 +6,7 @@ import { timeLabel } from '../timeLabel'
 import { strings } from '../../shared/strings'
 
 interface Props {
-  text: string
+  text: () => string
   model?: string // what wrote a reply
   fallbackFrom?: string // the model the reply was set to, which `model`, the main one, stood in for
   at?: number // when a reply was written
@@ -31,7 +31,7 @@ export function MessageActions(props: Props) {
     const written = [...writer, ...(at === undefined ? [] : [words.writtenAt(timeLabel(at))])]
     const writtenNote: MenuEntry[] = written.length ? ['separator', { note: written }] : []
     return [
-      { label: words.copy, icon: 'copy', copy: text },
+      { label: words.copy, icon: 'copy', copy: text() },
       ...copyId,
       { label: words.select, icon: 'select', onSelect: onStartSelection },
       ...writtenNote,

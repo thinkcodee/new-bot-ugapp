@@ -2,11 +2,28 @@ import { plural } from '../../language'
 import type { Strings } from '../../strings'
 
 export const chat: Strings['chat'] = {
+  chart: {
+    below: 'Low',
+    within: 'In range',
+    above: 'High',
+    scale: 'Scale',
+    reference: 'Reference range',
+    remaining: 'Remaining',
+    used: 'Used',
+    total: 'Total',
+    current: 'Current',
+    simulate: (label) => `Simulate ${label}`,
+    ranges: 'Metric ranges',
+    drawing: 'Drawing chart…',
+    showText: 'View chart data',
+    showChart: 'View chart',
+  },
   messages: {
     greeting: (name) =>
       `Hi, I'm ${name}. Tell me what you'd like me to take care of; I'll check with you before I act.`,
     queued: (name) => `${name} is busy and will read these once this turn is done`,
     unsent: 'The queue was interrupted. This message didn’t reach the bot. Send it again if needed.',
+    mobileChat: 'Phone chat · No tasks started or tools used in this turn',
     error: (reason) => `Something went wrong: ${reason}`,
     routineStarted: (name) => `Routine “${name}” started`,
     unchanged: (count) => `No changes in ${plural(count, 'consecutive run')}`,
@@ -50,6 +67,7 @@ export const chat: Strings['chat'] = {
     copiedLine: (who, text) => `${who}: ${text}`,
     me: 'Me',
     attachment: '(attachment)',
+    loadEarlier: 'Load earlier messages',
     replyPlaceholder: 'Reply…',
     messagePlaceholder: (name) => `Message ${name}`,
     wakePlaceholder: 'Say something to wake it…',
@@ -67,6 +85,15 @@ export const chat: Strings['chat'] = {
     backTo: (name) => `Back to ${name}`,
   },
   asks: {
+    reviewTask: 'Review task',
+    executor: (name) => `Assigned to · ${name}`,
+    taskAccepted: (title) => `Approved “${title}”`,
+    taskDeclined: (title) => `Declined “${title}”`,
+    taskExpired: 'This task request is no longer valid',
+    taskScope: 'Requested work',
+    taskEvidence: 'Checks on completion',
+    flow: (id) => `Flow · ${id}`,
+    taskConsent: 'Approval creates one background task. Review the assigned bot and the full scope before proceeding.',
     duty: 'Duty card',
     skill: 'Skill card',
     question: 'Asks you',

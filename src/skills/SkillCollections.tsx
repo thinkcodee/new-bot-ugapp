@@ -16,7 +16,7 @@ interface Props {
   botName: string // whose they are
   expanded: string[] // the collections open, as `botId/collection id`; the rest are folded
   onToggle: (key: string) => void
-  onRemove?: (names: string[]) => Promise<void> // absent on a device: skills are removed on the computer
+  onRemove: (names: string[]) => Promise<void>
 }
 
 /** One bot's skills under the collection each came from, in the order they were installed, folded until opened. */
@@ -56,7 +56,7 @@ function Collection({ skills, botName, isOpen, onToggle, onRemove }: CollectionP
   const [failure, setFailure] = useState<string | null>(null)
   const { id, name } = collectionOf(skills[0].source)
   const removeAll = () =>
-    onRemove?.(skills.map((skill) => skill.name)).catch((error) =>
+    onRemove(skills.map((skill) => skill.name)).catch((error) =>
       setFailure(words.detail.removeFailed(ipcErrorMessage(error))),
     )
   return (
@@ -78,7 +78,7 @@ function Collection({ skills, botName, isOpen, onToggle, onRemove }: CollectionP
             <span className="shrink-0 text-xs text-muted">{words.list.count(skills.length)}</span>
           </button>
         </h6>
-        {onRemove && skills.length > 1 && (
+        {skills.length > 1 && (
           <button
             type="button"
             onClick={() => setIsConfirming(true)}

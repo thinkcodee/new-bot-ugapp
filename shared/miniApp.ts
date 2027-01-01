@@ -54,8 +54,8 @@ export const miniAppRevision = (app: MiniApp): MiniAppRevision => ({
 export const matchesMiniAppRevision = (app: MiniApp, expected: MiniAppRevision) =>
   latestVersion(app).version === expected.version && app.dataAt === expected.dataAt
 
-export function checkMiniAppDeletion(app: MiniApp, expected: MiniAppRevision | undefined) {
-  if (expected && !matchesMiniAppRevision(app, expected)) throw new Error(strings().miniApp.window.changed)
+export function checkMiniAppDeletion(app: MiniApp, expected: MiniAppRevision) {
+  if (!matchesMiniAppRevision(app, expected)) throw new Error(strings().miniApp.window.changed)
 }
 
 export const miniAppUpdatedAt = (app: MiniApp) => Math.max(app.dataAt ?? 0, latestVersion(app).at)

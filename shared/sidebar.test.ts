@@ -38,6 +38,14 @@ it('keeps each known archived bot once and out of the pinned and hidden lists', 
   expect(loaded.hidden).toEqual([])
 })
 
+it('keeps only known bot ids once in the saved display order and accepts older sidebars', () => {
+  const bots = [MAIN_BOT, github]
+  expect(SidebarState.parse({ bots }).botOrder).toEqual([])
+  const loaded = SidebarState.parse({ bots, botOrder: ['github', 'ghost', 3, 'github', 'chief'] })
+  expect(loaded.botOrder).toEqual(['github', 'chief'])
+  expect(loaded.bots.map((bot) => bot.id)).toEqual(['chief', 'github'])
+})
+
 it('drops duplicate and malformed bots, the main bot first even when it is missing', () => {
   const loaded = SidebarState.parse({
     bots: [

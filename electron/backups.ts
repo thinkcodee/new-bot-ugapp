@@ -362,7 +362,7 @@ export function createBackups({ home, dataDir, appDir, store, emit, window, chan
     const sourceDir = staging
     await changeData(
       strings().backup.dialogs.restoreFailed,
-      () => importData(store, dataDir, sourceDir),
+      () => importData(store, home, dataDir, sourceDir),
       () => {
         try {
           fs.rmSync(sourceDir, { recursive: true, force: true })

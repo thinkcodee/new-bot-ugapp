@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { TaskRef } from '../NavigationContext'
+import { PanelTab } from '../panelTab'
 import { usePersistentState } from '../ui/usePersistentState'
 import type { Ability } from './AbilitiesTab'
-import { PanelTab } from './BotPanel'
 
 /** The panel's tab, what its abilities tab shows and the task its 近况 shows live; opening a list or a task opens the panel at it. */
 export function usePanelNav(openPanel: () => void) {

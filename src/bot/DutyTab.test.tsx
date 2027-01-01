@@ -195,7 +195,15 @@ function renderDuty(duty: Duty, isOkrOn: boolean) {
   return render(
     <NavigationContext value={navigation}>
       <AbilitiesContext
-        value={{ bot: MAIN_BOT, bots: [MAIN_BOT], thread, isOkrOn, onFill: vi.fn(), onPlanDuty: vi.fn() }}
+        value={{
+          bot: MAIN_BOT,
+          bots: [MAIN_BOT],
+          thread,
+          isOkrOn,
+          onFill: vi.fn(),
+          onPlanDuty: vi.fn(),
+          onAnswerDuty: vi.fn(),
+        }}
       >
         <DutyTab />
       </AbilitiesContext>

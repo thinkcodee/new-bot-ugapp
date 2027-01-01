@@ -1,3 +1,6 @@
+import { canRepeatReport } from './mobileConnections'
+import { mobileIdentity } from './mobileIdentity'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app, type BrowserWindow, shell } from 'electron'
 import { z } from 'zod'
@@ -25,7 +28,7 @@ import { createPrices } from '../harness/prices'
 import { createReportReviewer } from '../harness/reviewRoutineReports'
 import { patchRoutine, routineViews } from '../harness/routines'
 import type { Store } from '../harness/store'
-import { taskViews } from '../harness/tasks'
+import { taskViews } from '../harness/taskViews'
 import { createSkills } from '../harness/skills'
 import { usageView } from '../harness/usage'
 import { createWorkspace } from '../harness/workspace'
@@ -56,6 +59,7 @@ import { LIBRARY_DIR, SKILLS_DIR } from './dataDir'
 import { saveLanguage } from './language'
 import { MiniAppId, Version } from './libraryResponses'
 import { createMcpLoginStore } from './mcpLogins'
+import { mcpProtection } from './mcpProtection'
 import { createModelServices } from './modelServices'
 import { createNotifier } from './notifications'
 import { pickChatImage } from './pickChatImage'
@@ -68,8 +72,6 @@ interface Context {
   home: string
   dataDir: string
   previousLibrary?: string
-  /** Where the bots' files live (the library root). UGOS lets the user pick a mounted folder instead of `data/library`. */
-  libraryRoot?: string
   store: Store
   emit: (event: HarnessEvent) => void
   window: () => BrowserWindow | null
@@ -87,26 +89,13 @@ const Seqs = z.array(z.number().int().min(1)).min(1)
 const OfferId = z.string().min(1).max(100)
 const SkillFilePath = z.string().min(1).max(1000)
 
-/**
- * The bridge methods the main process answers, by name: preload calls them over IPC, a paired device over HTTP.
- * Everything that comes in is untrusted input.
- */
-export function createHandlers({
-  home,
-  dataDir,
-  previousLibrary,
-  libraryRoot,
-  store,
-  emit,
-  window,
-  onLanguageChange,
-}: Context) {
+export function createHandlers({ home, dataDir, previousLibrary, store, emit, window, onLanguageChange }: Context) {
   const modelServices = createModelServices(home)
   const limits = createLimits(home)
   const reviewReports = createReportReviewer(store, modelServices.model, () => limits.get().modelSilenceSeconds, emit)
   const okrMode = createOkrMode(home, store, emit)
   const mcpAuth = createMcpAuth({ store: createMcpLoginStore(home), openUrl: (url) => void shell.openExternal(url) })
-  const mcp = createMcp(home, limits.get, mcpAuth)
+  const mcp = createMcp(home, limits.get, mcpAuth, mcpProtection)
   // a roster means the app was used before connectors: the coding agents it found then stay in use
   const codingAgents = createCodingAgents({ home, isExistingUser: store.get().roster.length > 0 })
   const cliTools = createCliTools({ home })
@@ -122,7 +111,7 @@ export function createHandlers({
       })),
     }
   }
-  const workspace = createWorkspace(libraryRoot || path.join(dataDir, LIBRARY_DIR), previousLibrary)
+  const workspace = createWorkspace(path.join(dataDir, LIBRARY_DIR), previousLibrary)
   const catalog = createModelCatalog()
   const prices = createPrices(home)
   const priceOf = (model: string): ModelPrice => {
@@ -135,7 +124,28 @@ export function createHandlers({
     onOpen: (botId) => emit({ kind: 'open-bot', botId }),
   })
   const skills = createSkills({ dir: path.join(dataDir, SKILLS_DIR), store, emit })
+  function mobileRecipient() {
+    const { chat, accounts } = modelServices.view()
+    const account = accounts.find((item) => item.id === chat?.accountId)
+    if (!account || !chat) return null
+    const address = URL.parse(account.baseURL)
+    if (!address) return null
+    const data = [chat.accountId, chat.model, account.protocol, account.baseURL]
+    return {
+      id: createHash('sha256').update(JSON.stringify(data)).digest('hex'),
+      label: [address.origin, chat.model].join(' · ').slice(0, 512),
+    }
+  }
   const harness = createHarness({
+    recipient: () => mobileRecipient()?.id,
+    canRepeat: (grant, botId) => {
+      if (process.platform !== 'darwin') return false
+      try {
+        return canRepeatReport(mobileIdentity(home).phones(), grant, botId, mobileRecipient()?.id)
+      } catch {
+        return false
+      }
+    },
     store,
     workspace,
     getModel: modelServices.model,
@@ -182,10 +192,12 @@ export function createHandlers({
     restoreMiniApp: (botId, miniAppId, version) =>
       restoreMiniApp(miniAppContext(botId), MiniAppId.parse(miniAppId), Version.parse(version)),
     deleteMiniApp: (botId, miniAppId, expected) =>
-      deleteMiniApp(miniAppContext(botId), MiniAppId.parse(miniAppId), MiniAppRevision.optional().parse(expected)),
+      deleteMiniApp(miniAppContext(botId), MiniAppId.parse(miniAppId), MiniAppRevision.parse(expected)),
     miniAppHtml: (botId, miniAppId, version) =>
       miniAppHtml(store, workspace, BotId.parse(botId), MiniAppId.parse(miniAppId), Version.parse(version)),
     history: (botId) => store.history(BotId.parse(botId)),
+    historyPage: (botId, before?: unknown) =>
+      store.historyPage(BotId.parse(botId), z.number().int().positive().optional().parse(before)),
     reviewRoutineReports: (botId, seqs) => reviewReports(BotId.parse(botId), Seqs.max(REPORT_REVIEW_LIMIT).parse(seqs)),
     taskConclusion: (botId, resultSeq) =>
       harness.taskConclusion(BotId.parse(botId), z.number().int().positive().parse(resultSeq)),
@@ -264,6 +276,13 @@ export function createHandlers({
         z.number().int().nonnegative().parse(revision),
       ),
     taskProcess: (botId, taskId) => harness.taskProcess(BotId.parse(botId), TaskId.parse(taskId)),
+    answerTaskOffer: (botId, seq, offer, isAccepted) =>
+      harness.answerTaskOffer(
+        BotId.parse(botId),
+        z.number().int().positive().parse(seq),
+        OfferId.parse(offer),
+        z.boolean().parse(isAccepted),
+      ),
     answerSkillOffer: (botId, offer, names) =>
       harness.answerSkillOffer(BotId.parse(botId), OfferId.parse(offer), SkillName.array().parse(names)),
     answerDutyOffer: (botId, offer, isAccepted, isReviewOn) =>
@@ -350,7 +369,7 @@ export function createHandlers({
     installUpdate: updates.installUpdate,
   } satisfies Partial<Record<keyof AppBridge, Handler>>
 
-  return { handlers, harness, workspace, limits: limits.get }
+  return { handlers, harness, workspace, mobileRecipient }
 }
 
 function messageOf({ attachmentsPerMessage, attachmentMegabytes }: Limits) {

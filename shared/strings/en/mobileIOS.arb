@@ -1,0 +1,7 @@
+{
+  "NSCameraUsageDescription": "Scan a pairing invitation or take a photo to add to a draft.",
+  "NSLocalNetworkUsageDescription": "Connect to the Mac you confirm to view bots, exchange messages and manage text tasks as you allow.",
+  "NSPhotoLibraryUsageDescription": "Choose an avatar or add a photo to a draft.",
+  "NSMicrophoneUsageDescription": "Dictate text into a draft.",
+  "NSSpeechRecognitionUsageDescription": "Turn dictation into editable text with system speech recognition."
+}

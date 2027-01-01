@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { MAIN_BOT, secretary } from '../../shared/bot'
+import { strings } from '../../shared/strings'
 import { chatMessages } from './chatMessages'
 
 const stamp = (seq: number, at = Date.now()) => ({ seq, at })
@@ -31,6 +32,19 @@ it('inserts time dividers after 20 minutes of silence and labels delegated reque
     { kind: 'from-bot', from: 'CEO', text: 'c' },
     { kind: 'note', text: '例行任务「日报」开始运行' },
   ])
+})
+
+it('marks phone chat as text only during streaming and after reload even if the original question is gone', () => {
+  const question = { ...stamp(1, now), kind: 'user', text: '处理一下', isMobileChat: true } as const
+  const reply = { ...stamp(2, now), kind: 'bot', text: '已启动任务', isMobileChat: true } as const
+  const note = { kind: 'note', text: '手机文字对话 · 本轮未启动任务或调用工具' }
+  for (const entries of [[question], [question, reply], [reply]]) {
+    const isStreaming = !entries.includes(reply)
+    const messages = chatMessages({ entries, isStreaming, queued: [] }, MAIN_BOT, [MAIN_BOT], now)
+    expect(messages.at(-2)).toEqual(note)
+    expect(messages.at(-1)?.kind).toBe(isStreaming ? 'streaming' : 'bot')
+    expect(messages.filter((message) => message.kind === 'note' && message.text === note.text)).toHaveLength(1)
+  }
 })
 
 it('shows a task result as a one-line note, before the reply that reports it', () => {
@@ -334,4 +348,44 @@ it('breaks a long review into small batches without hiding unreviewed messages',
   expect(messages).toHaveLength(20)
   expect(messages[0]).toMatchObject({ reviewSeqs: [2, 4, 6, 8, 10, 12, 14, 16] })
   expect(messages[16]).toMatchObject({ reviewSeqs: [18, 20] })
+})
+
+it('keeps the reason why an overlapping approval was closed after the dialog disappears', () => {
+  const task = { sourceSeq: 1, offer: 'overlap', botId: 'chief', title: '合并 PR', brief: '合并 PR #1697' }
+  const entries = [
+    {
+      ...stamp(2, now),
+      kind: 'tool' as const,
+      name: 'ask_user',
+      output: { question: '允许合并？', answers: ['是', '否'], task },
+    },
+    {
+      ...stamp(3, now),
+      kind: 'ask-ignored' as const,
+      ask: 2,
+      isAutomatic: true as const,
+      taskDecision: { offer: task.offer, isAccepted: false, isExpired: true as const, isDuplicate: true as const },
+    },
+  ]
+  const view = chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], now)
+  expect(view.at(-1)).toMatchObject({
+    kind: 'ask',
+    outcome: { isYes: false, text: strings().harness.chat.taskAlreadyAttempted },
+  })
+})
+
+it('shows a newly arrived task request as pending even before the chat clock ticks', () => {
+  const task = { sourceSeq: 1, offer: 'active', botId: 'chief', title: '写入简报', brief: '写入 qa.md' }
+  const entries = [
+    {
+      ...stamp(2, now + 1000),
+      kind: 'tool' as const,
+      name: 'ask_user',
+      output: { question: '要写入吗？', answers: ['是', '否'], task },
+    },
+  ]
+  const view = (at: number) =>
+    chatMessages({ entries, isStreaming: false, queued: [] }, MAIN_BOT, [MAIN_BOT], at).at(-1)
+  expect(view(now)).toMatchObject({ kind: 'ask', outcome: null })
+  expect(view(now + 31 * 60_000)).toMatchObject({ kind: 'ask', outcome: { text: '这次执行申请已失效', isYes: false } })
 })

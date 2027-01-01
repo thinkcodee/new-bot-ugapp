@@ -1,6 +1,7 @@
 import type { ModelMessage } from 'ai'
 import { transcriptRange } from './context'
 import type { Store } from './store'
+import { clip } from './textWindow'
 import { toMessages } from './transcriptText'
 import type { EntryInput, HarnessState } from './types'
 import type { Workspace } from './workspace'
@@ -8,6 +9,7 @@ import type { Workspace } from './workspace'
 const MAX_CHARS = 4_000_000
 const MAX_MESSAGES = 32_000
 const MAX_TRANSCRIPTS = 2
+const QUOTE_CHARS = 200 // enough to tell which message it is; its ref opens the rest
 
 interface DebugTranscript {
   revision: string
@@ -47,6 +49,10 @@ export function createChatTranscript(store: Store) {
   }
 
   return { read, withoutDeletedQuote, clear: () => recent.clear() }
+}
+
+export function quotePreview(seq: number, text: string) {
+  return { seq, text: clip(text, QUOTE_CHARS) }
 }
 
 function fits(messages: ModelMessage[]) {

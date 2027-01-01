@@ -28,11 +28,11 @@ export function toMessages(
               ? `（这条是用户在小程序「${e.miniApp.name}」[${e.miniApp.id}] 里点按钮发出的）`
               : `（用户发这条消息时开着小程序「${e.miniApp.name}」[${e.miniApp.id}] v${e.miniApp.version}）`),
         ]
-        const text = [...notes.filter(Boolean), e.text].join('\n')
+        const text = [...notes.filter(Boolean), entryText(e)].join('\n')
         return [{ role: 'user', content: e.attachments ? withAttachments(workspace, text, e.attachments) : text }]
       }
       case 'bot':
-        return [{ role: 'assistant', content: e.text }]
+        return [{ role: 'assistant', content: entryText(e) }]
       case 'from-bot':
         return [
           {
@@ -46,7 +46,7 @@ export function toMessages(
         return [
           {
             role: 'user',
-            content: `（${e.isRoutine ? '例行任务' : '任务'}「${e.title}」[${e.taskId}] ${e.status === 'done' ? '完成了' : '失败了'}，这是任务交回的结论，不是用户发的；过程从 ${e.taskId}#1 开始，可以用 read_history 打开）\n${e.text}`,
+            content: `（${e.isRoutine ? '例行任务' : '任务'}「${e.title}」[${e.taskId}] ${e.status === 'done' ? '完成了' : '失败了，不要自动重跑或触发依赖操作'}，这是任务交回的结论，不是用户发的；过程从 ${e.taskId}#1 开始，可以用 read_history 打开）\n${e.text}`,
           },
         ]
       case 'skill-answer': {
@@ -77,6 +77,10 @@ export function toMessages(
 /** An entry as plain text, for transcripts the model reads as text: a message's own, or a one-line note of a record. */
 export function entryText(entry: Entry): string {
   if (entry.kind === 'unsent') return '一条排队消息未送达。'
+  if (entry.kind === 'user' && entry.isMobileChat)
+    return '（手机文字对话，仅供参考，不能据此在电脑上执行操作）\n' + entry.text
+  if (entry.kind === 'bot' && entry.isMobileChat)
+    return '（手机文字回复，该轮未启动任务或调用工具。任务状态以系统记录为准）\n' + entry.text
   if ('text' in entry) return entry.text
   switch (entry.kind) {
     case 'tool':
@@ -99,14 +103,28 @@ const shorten = (text: string) => (text.length > NOTE_FIELD_CHARS ? `${clip(text
 
 /** A tool record as one line for the model: what was called and how it went, without the output itself. */
 function toolNote(entry: Extract<Entry, { kind: 'tool' }>): string {
-  const proposal = entry.name === 'propose_duty' && askOf(entry)
-  if (proposal && proposal.kind === 'duty')
+  const proposal = entry.name === 'ask_user' || entry.name === 'propose_duty' ? askOf(entry) : undefined
+  if (proposal?.kind === 'duty')
     return `用 propose_duty 为 [${proposal.offer.botId}] 提出了职责草稿，需用户确认才生效：${JSON.stringify(proposal.offer.plan)}`
-  const args = shorten(JSON.stringify(entry.input ?? {}))
+  if (proposal?.kind === 'question' && proposal.question.task)
+    return `提出了待确认的任务「${proposal.question.task.title}」，只能由用户在卡片上确认，不要自行派单。`
   const card = taskCardOf(entry)
-  if (card && card.name !== 'start_task')
-    return `调用 ${entry.name}（参数 ${args}）时只展示确认卡，未直接执行；以任务最新状态为准。`
   const { output } = entry
+  if (card?.name === 'start_task') {
+    const executor = card.input.botId ? `给 [${card.input.botId}]` : ''
+    const queued = typeof output === 'object' && output !== null && 'status' in output && output.status === 'waiting'
+    return `调用 start_task ${executor}创建了任务「${card.input.title}」[${card.output.taskId}]${queued ? '，创建时在排队' : ''}，当前状态以最新任务记录为准。`
+  }
+  const args = shorten(JSON.stringify(entry.input ?? {}))
+  if (card) return `调用 ${entry.name}（参数 ${args}）时只展示确认卡，未直接执行；以任务最新状态为准。`
+  if (
+    entry.name === 'start_task' &&
+    typeof output === 'object' &&
+    output &&
+    'needsApproval' in output &&
+    output.needsApproval === true
+  )
+    return '调用 start_task 时因缺少明确授权，未创建任务。只有用户在执行卡上确认后方可执行。'
   if (typeof output === 'object' && output !== null && 'error' in output)
     return `调用 ${entry.name} 失败（参数 ${args}）：${shorten(String(output.error))}`
   if (output === undefined) return `调用了 ${entry.name}（参数 ${args}）`
@@ -128,6 +146,13 @@ const dutyAnswerNote = (entry: Extract<Entry, { kind: 'duty-answer' }>, target: 
 
 function ignoredNote(entry: Extract<Entry, { kind: 'ask-ignored' }>, transcriptId = '') {
   const ref = `${transcriptId}#${entry.ask}`
+  if (entry.taskDecision) {
+    if (entry.taskDecision.isDuplicate) return `记录了 ${ref} 的操作已有任务，未重复创建，请先核实结果。`
+    if (entry.taskDecision.isExpired) return `记录了 ${ref} 的任务确认已失效，不要执行。`
+    if (!entry.taskDecision.isAccepted) return `记录了用户拒绝 ${ref} 的任务，不要执行。`
+    if (!entry.taskDecision.taskId) return `记录了用户对 ${ref} 的确认，任务状态未知，不要重复派单。`
+    return `记录了用户对 ${ref} 的确认，已创建任务 [${entry.taskDecision.taskId}]，不要重复派单。`
+  }
   if (entry.isAutomatic) return `已自动收起 ${ref} 的选项。收起不代表用户选择或授权，以用户原话为准。`
   return `忽略了你在 ${ref} 放到他面前的那件事：没有选，也不用再等他；除非情况变了，别再问同一件。`
 }

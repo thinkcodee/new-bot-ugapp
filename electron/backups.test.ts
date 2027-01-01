@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { app, dialog } from 'electron'
+import { app, dialog, safeStorage } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createStore } from '../harness/store'
 import { type BackupTargetInput, LOCAL_BACKUP } from '../shared/backup'
@@ -12,6 +12,7 @@ import { createFolderStore } from './backupStore'
 import { DATABASE_FILE, LIBRARY_DIR } from './dataDir'
 import * as hashing from './fileHash'
 import { createShutdown } from './shutdown'
+import { mobileIdentity } from './mobileIdentity'
 
 // the cloud is a folder per WebDAV folder name; a folder named broken cannot be reached
 const cloud = vi.hoisted(() => ({ root: '' }))
@@ -388,6 +389,89 @@ it('restores the day picked from this computer, keeping the current data beside 
   expect(fs.readFileSync(path.join(dataDir, LIBRARY_DIR, 'note.md'), 'utf8')).toBe('备份时的周报')
   expect(fs.readdirSync(path.dirname(dataDir)).some((name) => name.startsWith('data.before-import-'))).toBe(true)
 })
+
+function pairPhone(home: string) {
+  const phone = {
+    id: '04c4c89e-b4fb-48f2-b70d-1545d58085c7',
+    phone: 'Test',
+    botIds: ['chief'],
+    digest: 'd'.repeat(64),
+    permissions: ['read'],
+  }
+  const state = { version: 1, key: 'test-identity', phones: [phone] }
+  fs.writeFileSync(path.join(home, 'mobile.bin'), 'sealed:' + JSON.stringify(state))
+  expect(mobileIdentity(home).phones()).toEqual([phone])
+  return phone
+}
+
+it('requires phones to pair again after restoring a backup', async () => {
+  const { home, handlers, dataDir } = computer('before')
+  await handlers.runBackup()
+  const [snapshot] = await handlers.backupSnapshots(LOCAL_BACKUP)
+  pairPhone(home)
+  fs.writeFileSync(path.join(dataDir, LIBRARY_DIR, 'note.md'), 'after')
+  await handlers.restoreBackup(LOCAL_BACKUP, snapshot.id)
+  expect(fs.readFileSync(path.join(dataDir, LIBRARY_DIR, 'note.md'), 'utf8')).toBe('before')
+  expect(mobileIdentity(home).phones()).toEqual([])
+})
+
+it.each(['successful', 'failed'])('restores phone grants on rollback with %s staging cleanup', async (cleanup) => {
+  const { home, handlers, dataDir } = computer('before')
+  await handlers.runBackup()
+  const [snapshot] = await handlers.backupSnapshots(LOCAL_BACKUP)
+  const phone = pairPhone(home)
+  const rename = fs.renameSync
+  const remove = fs.rmSync
+  if (cleanup === 'failed') {
+    vi.spyOn(fs, 'rmSync').mockImplementation((file, options) => {
+      if (String(file).startsWith(dataDir + '.import-') && options?.recursive) throw new Error('cleanup failed')
+      remove(file, options)
+    })
+  }
+  vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    if (to === dataDir && String(from).startsWith(dataDir + '.import-')) {
+      expect(mobileIdentity(home).phones()).toEqual([])
+      throw new Error('disk busy')
+    }
+    rename(from, to)
+  })
+  const note = path.join(dataDir, LIBRARY_DIR, 'note.md')
+  fs.writeFileSync(note, 'after')
+  await handlers.restoreBackup(LOCAL_BACKUP, snapshot.id)
+  expect(dialog.showErrorBox).toHaveBeenCalledWith(
+    strings().backup.dialogs.restoreFailed,
+    expect.stringContaining('disk busy'),
+  )
+  expect(fs.readFileSync(note, 'utf8')).toBe('after')
+  expect(mobileIdentity(home).phones()).toEqual([phone])
+})
+
+it.each(['damaged', 'locked', 'write error'])(
+  'keeps current data and phone credentials intact on a pairing file problem (%s)',
+  async (problem) => {
+    const { home, handlers, dataDir } = computer('before')
+    await handlers.runBackup()
+    const [snapshot] = await handlers.backupSnapshots(LOCAL_BACKUP)
+    const file = path.join(home, 'mobile.bin')
+    pairPhone(home)
+    if (problem === 'damaged') fs.writeFileSync(file, 'sealed:damaged')
+    const original = fs.readFileSync(file)
+    if (problem === 'locked') vi.spyOn(safeStorage, 'isEncryptionAvailable').mockReturnValue(false)
+    if (problem === 'write error')
+      vi.spyOn(safeStorage, 'encryptString').mockImplementation(() => {
+        throw new Error('Unavailable')
+      })
+    const note = path.join(dataDir, LIBRARY_DIR, 'note.md')
+    fs.writeFileSync(note, 'after')
+    await handlers.restoreBackup(LOCAL_BACKUP, snapshot.id)
+    expect(fs.readFileSync(note, 'utf8')).toBe('after')
+    expect(fs.readFileSync(file)).toEqual(original)
+    expect(dialog.showErrorBox).toHaveBeenCalledWith(
+      strings().backup.dialogs.restoreFailed,
+      expect.stringContaining('mobile.bin'),
+    )
+  },
+)
 
 it.each(['quit', 'import'])('cancels a restore and removes both plaintext copies before %s', async (action) => {
   const { home, store, restart, reopen } = computer('before backup')

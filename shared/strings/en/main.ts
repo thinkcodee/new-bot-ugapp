@@ -19,8 +19,8 @@ export const main: Strings['main'] = {
     quitPrevious: (name) =>
       `Wait for any tasks to finish, press ⌘Q to quit ${name}, then open ${APP_NAME} from Applications.`,
     cleanup: (name) => `Move the old ${name} app to the Trash?`,
-    cleanupDetail: (file) =>
-      `Only the old app will move. Your chats, settings and backups will stay in place.\n\n${file}\n\nIf the old icon is pinned to the Dock, remove it. Right-click ${APP_NAME} and choose Options → Keep in Dock.`,
+    cleanupDetail: (previous, current) =>
+      `Old app to move to the Trash\n${previous}\n\nCurrent app to keep\n${current}\n\nYour chats, settings and backups will stay in place. If the old icon is pinned to the Dock, remove it. Right-click the running app and choose Options → Keep in Dock.`,
     keep: 'Keep old app',
     trash: 'Move to Trash',
     cleanupFailed: 'Could not move the old app to the Trash',
@@ -100,29 +100,13 @@ export const main: Strings['main'] = {
     importPick: 'Choose the backup folder to import',
     importPickButton: 'Import',
     importDetail: (dataDir) =>
-      `Importing replaces all current data. The current data is kept next to ${dataDir}, renamed with before-import.`,
+      `Importing replaces all current data. The original data is kept next to ${dataDir}, renamed with before-import. Paired phones will lose access until you pair them again.`,
     importConfirm: 'Replace the current data with this backup and restart?',
     importButton: 'Import and restart',
     importFailed: 'Could not import the data; the app will open again',
   },
-  lan: {
-    ownAddressOnly: "Only this computer's local network address is accepted",
-    sameOriginOnly: 'Requests from other web pages are not accepted',
-    badDeviceName: 'The device name is not valid',
-    notPaired: 'This device is not connected to the computer yet',
-    desktopOnly: 'This can only be done on the computer',
-    noSuchPath: 'No such address',
-    portInUse: (port) => `Port ${port} is in use by another program`,
-    cannotStart: (reason) => `Cannot turn on LAN access: ${reason}`,
-    tooLarge: 'Too much to send at once',
-  },
-  pairing: {
-    expired: 'This connection request has expired',
-    wrongCode: 'Wrong pairing code; enter it again as the phone shows it',
-  },
   library: {
     cannotOpen: (name, reason) => `Cannot open ${name}: ${reason}`,
-    desktopOnly: 'This file opens only on the computer',
     missing: 'The library has no such file',
   },
   chatImage: {

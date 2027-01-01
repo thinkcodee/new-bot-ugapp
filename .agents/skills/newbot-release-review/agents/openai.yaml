@@ -1,0 +1,7 @@
+interface:
+  display_name: "NewBot 发版前代码审查"
+  short_description: "手动比对上次正式版与候选版，集中审查本次改动的质量与风险"
+  default_prompt: "请用 $newbot-release-review 对本次 NewBot 候选版做发版前审查，只报告有证据的问题和未验证项。"
+
+policy:
+  allow_implicit_invocation: false

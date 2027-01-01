@@ -12,8 +12,7 @@ declare global {
   }
 }
 
-// The one place that knows the environments: the desktop app, a paired device's browser, and the demo. Each is imported
-// on demand, once the language is set: their modules make text as they load.
+// Load modules after choosing the language because some labels are built at import time.
 async function environment(): Promise<ReactNode> {
   if (location.hash === '#migration-zh' || location.hash === '#migration-en') {
     show(location.hash === '#migration-zh' ? 'zh' : 'en')
@@ -65,26 +64,7 @@ async function environment(): Promise<ReactNode> {
       </>
     )
   }
-  const remote = await import('./remote/remoteBridge')
-  const session = await remote.remoteSession()
-  if (session?.kind === 'paired') {
-    const { bridge, connection } = remote.createRemoteBridge()
-    const [language, saved] = await Promise.all([bridge.getLanguage(), bridge.getSidebar()])
-    show(language)
-    const [{ PhoneApp }, { INITIAL_SIDEBAR }] = await Promise.all([
-      import('./PhoneApp'),
-      import('./sidebar/sidebarState'),
-    ])
-    return <PhoneApp bridge={bridge} connection={connection} initialSidebar={saved ?? INITIAL_SIDEBAR} />
-  }
   show(browserLanguage())
-  if (session?.kind === 'unpaired') {
-    const [{ PairingPage }, { startPairing }] = await Promise.all([
-      import('./remote/PairingPage'),
-      import('./remote/pairing'),
-    ])
-    return <PairingPage pairing={startPairing()} />
-  }
   const [{ App }, { createDemoBridge }, { DEMO_SIDEBAR }, { DemoDisclaimer }] = await Promise.all([
     import('./App'),
     import('./demo/demoBridge'),

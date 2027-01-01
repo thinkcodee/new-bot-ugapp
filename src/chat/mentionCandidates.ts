@@ -1,7 +1,7 @@
 import type { Bot } from '../../shared/bot'
 import type { SidebarState } from '../../shared/sidebar'
 import { strings } from '../../shared/strings'
-import { inSidebarOrder } from '../sidebarView'
+import { inSidebarOrder } from '../../shared/sidebarView'
 import { isItem, type MenuEntry, type MenuItem } from '../ui/ContextMenu'
 
 interface BotCandidate {

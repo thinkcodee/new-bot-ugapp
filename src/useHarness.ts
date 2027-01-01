@@ -7,15 +7,20 @@ import { pendingDecisions } from '../shared/decisions'
 import { isDutyRequest } from '../shared/duty'
 import { BYTES_PER_MB, DEFAULT_LIMITS, type Limits, MESSAGE_MAX_CHARS } from '../shared/limits'
 import type { SidebarState } from '../shared/sidebar'
-import { createChatHistories } from './chatHistories'
+import { createChatHistories, decisionEntries } from './chatHistories'
+import { decisionKey } from './decisionKey'
 import { EMPTY_THREAD, harnessState } from './harnessState'
 import type { Tasks } from './TasksContext'
 import { ipcErrorMessage } from './ipcErrorMessage'
 import { type Drafts, dropQuotes } from './chat/drafts'
+import { createSendQueue } from './chat/sendQueue'
 import { createStreamedReplies } from './chat/streamedReplies'
 import { createDebugContext } from './island/debugContext'
 import type { TaskRef } from './NavigationContext'
 import { strings } from '../shared/strings'
+
+const CONTEXT_DELAY_MS = 300
+const GAUGE_REFRESH_DELAY_MS = 1200
 
 interface PanelRead {
   scope: 'chat' | 'full'
@@ -41,7 +46,7 @@ interface Options {
   onRoutines: (botId: string, routineIds: string[], before: string[]) => void
 }
 
-/** The bots behind the bridge, on the computer and on a device: per-bot threads kept up to date by its events, and saving the sidebar. */
+/** The bots behind the bridge: per-bot threads kept up to date by its events, and saving the sidebar. */
 export function useHarness(bridge: AppBridge, options: Options) {
   const [threads, dispatch] = useReducer(harnessState, {})
   const [limits, setLimits] = useState(DEFAULT_LIMITS)
@@ -63,8 +68,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
       },
     )
   })
-  const preparing = useRef(new Map<string, Promise<void>>())
-  const pendingQuotes = useRef(new Set<{ botId: string; seq: number }>())
+  const [sendQueue] = useState(createSendQueue)
   const [histories] = useState(() => createChatHistories(dispatch))
   const panelReads = useRef(new Map<string, PanelRead>())
   const processReads = useRef(new Map<string, { hasUpdate: boolean; isCheckingEnd: boolean }>())
@@ -91,6 +95,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
         const { botId, entry } = event
         const entries = threads[botId]?.entries ?? []
         const pending = entriesSinceRender.get(botId) ?? []
+        options.drafts.recorded(botId, entry)
         options.onEntry(botId, entry, pending.length ? entries.concat(pending) : entries)
         entriesSinceRender.set(botId, [...pending, entry])
         dispatch(event)
@@ -98,10 +103,9 @@ export function useHarness(bridge: AppBridge, options: Options) {
       }
       case 'deleted': {
         histories.changed(event)
+        options.drafts.dropAnswers(event.botId, event.seqs)
         options.drafts.edit(event.botId, dropQuotes(event.seqs))
-        for (const pending of pendingQuotes.current) {
-          if (pending.botId === event.botId && event.seqs.includes(pending.seq)) pendingQuotes.current.delete(pending)
-        }
+        sendQueue.dropQuotes(event.botId, event.seqs)
         return dispatch(event)
       }
       case 'routine-reviews':
@@ -158,8 +162,6 @@ export function useHarness(bridge: AppBridge, options: Options) {
       case 'context':
         return debugContext.update(event.botId, event.context)
       case 'open-settings':
-      case 'devices':
-      case 'pairing':
       case 'update-progress':
       case 'update-error':
       case 'backup':
@@ -178,7 +180,11 @@ export function useHarness(bridge: AppBridge, options: Options) {
     const thread = threads[botId]
     // Let a returning chat paint its saved tail before IPC and rendering the full transcript compete for the frame.
     const hasPreview = thread?.historyStats && thread.entries.length
-    histories.visit(botId, hasPreview ? (id) => afterPaint().then(() => bridge.history(id)) : bridge.history)
+    histories.visit(
+      botId,
+      hasPreview ? (id) => afterPaint().then(() => bridge.history(id)) : bridge.history,
+      bridge.historyPage,
+    )
     readCollaborations(botId)
   })
   useEffect(() => {
@@ -219,9 +225,13 @@ export function useHarness(bridge: AppBridge, options: Options) {
   useEffect(() => {
     if (!options.isDebug) return debugContext.clear()
     const botId = options.activeId
-    return debugContext.watch(botId, bridge.context(botId), (error) =>
-      report(strings().app.failures.readContext, error),
-    )
+    const stop = debugContext.watch(botId, bridge.context, (error) => report(strings().app.failures.readContext, error))
+    const delay = debugContext.of(botId) ? GAUGE_REFRESH_DELAY_MS : CONTEXT_DELAY_MS
+    const timer = window.setTimeout(() => debugContext.load(botId), delay)
+    return () => {
+      window.clearTimeout(timer)
+      stop()
+    }
   }, [bridge, debugContext, options.activeId, options.isDebug])
 
   useEffect(() => {
@@ -289,6 +299,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
   }
 
   return {
+    loadEarlier: (through?: number) => histories.earlier(options.activeId, through),
     loadLibrary: () => readPanel(options.activeId, 'full'),
     thread: (botId: string) => threads[botId] ?? EMPTY_THREAD,
     tasks: {
@@ -302,6 +313,10 @@ export function useHarness(bridge: AppBridge, options: Options) {
       processOf: (botId, taskId) => threads[botId]?.processes[taskId],
       collaborations: collaborations?.botId === options.activeId ? collaborations.items : undefined,
       answerCollaboration: bridge.answerCollaboration,
+      async answerTaskOffer(botId, seq, offer, isAccepted) {
+        const saved = await bridge.answerTaskOffer(botId, seq, offer, isAccepted)
+        if (saved?.length) dispatch({ kind: 'recovered-task', botId, entries: saved })
+      },
       taskConclusion: bridge.taskConclusion,
       reviewRoutineReports: bridge.reviewRoutineReports,
       mainModel: (threads[options.activeId] ?? EMPTY_THREAD).panel.models.main,
@@ -332,15 +347,6 @@ export function useHarness(bridge: AppBridge, options: Options) {
           dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.switchReview, error) }),
         )
     },
-    openLibraryItem(botId: string, path: string) {
-      bridge.openLibraryItem(path).catch((error) =>
-        dispatch({
-          kind: 'error',
-          botId,
-          message: failureOf(strings().app.failures.openFile, error),
-        }),
-      )
-    },
     stopReply(botId: string) {
       const runId = threads[botId]?.progress?.runId
       if (!runId) return
@@ -356,7 +362,7 @@ export function useHarness(bridge: AppBridge, options: Options) {
         .catch((error) => dispatch({ kind: 'error', botId, message: failureOf(strings().app.failures.delete, error) }))
     },
     ignoreAsk(botId: string, seq: number, isIgnored: boolean): Promise<boolean> {
-      const ref = `${botId}#${seq}`
+      const ref = decisionKey(botId, seq)
       const failure = isIgnored ? strings().app.failures.ignoreAsk : strings().app.failures.unignoreAsk
       const call = (ignoreCalls.current.get(ref) ?? Promise.resolve(true))
         .then(() => bridge.ignoreAsk(botId, seq, isIgnored))
@@ -388,15 +394,13 @@ export function useHarness(bridge: AppBridge, options: Options) {
       miniAppId: string | null,
       onFailure?: () => void,
     ): boolean {
-      const refusal = refusalOf(text, files, limits, quoteSeq, threads[botId]?.entries ?? [])
+      const refusal = refusalOf(text, files, limits, quoteSeq, decisionEntries(threads[botId] ?? EMPTY_THREAD))
       if (refusal) {
         dispatch({ kind: 'error', botId, message: refusal })
         return false
       }
       const isDuty = isDutyRequest(text, files, quoteSeq, miniAppId)
       dispatch({ kind: 'sent', botId, quoteSeq, isDutyRequest: isDuty })
-      const quote = quoteSeq === null ? null : { botId, seq: quoteSeq }
-      if (quote) pendingQuotes.current.add(quote)
       const finish = () => {
         if (isDuty) dispatch({ kind: 'duty-request-finished', botId })
       }
@@ -405,19 +409,14 @@ export function useHarness(bridge: AppBridge, options: Options) {
         dispatch({ kind: 'send-failed', botId, quoteSeq, message: ipcErrorMessage(error) })
         finish()
       }
-      const ready = (preparing.current.get(botId) ?? Promise.resolve())
-        .then(async () => {
-          const attachments = await Promise.all(
-            files.map(async (file) => ({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })),
-          )
-          const seq = quote && pendingQuotes.current.has(quote) ? quote.seq : null
+      sendQueue.prepare({
+        botId,
+        files,
+        quoteSeq,
+        onReady(attachments, seq) {
           bridge.send(botId, text, attachments, seq, miniAppId).then(finish, fail)
-        })
-        .catch(fail)
-      preparing.current.set(botId, ready)
-      ready.then(() => {
-        if (quote) pendingQuotes.current.delete(quote)
-        if (preparing.current.get(botId) === ready) preparing.current.delete(botId)
+        },
+        onFailure: fail,
       })
       return true
     },

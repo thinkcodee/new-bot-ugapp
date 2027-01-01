@@ -1,11 +1,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { requireApprovalForImportedFollowUps } from '../harness/collaborationStore'
+import { resetImportedApprovals } from '../harness/resetImportedApprovals'
 import { checkDatabase, type Store } from '../harness/store'
-import { APP_NAME, PREVIOUS_NAMES } from '../shared/appIdentity'
+import { INSTALL_NAMES } from '../shared/appIdentity'
 import { strings } from '../shared/strings'
 import { needsDatabaseUpgrade, exists } from './upgradeRecord'
 import { dataCopyFilter } from './homeLock'
+import { revokePhonesForImport } from './mobileIdentity'
 import { TIMEZONE } from '../shared/timezone'
 
 export const DATABASE_FILE = 'app.db'
@@ -14,7 +15,6 @@ export const LIBRARY_DIR = 'library'
 export const SKILLS_DIR = 'skills' // one folder per bot, one per skill in it: harness/skills.ts
 export const DATA_DIR_FILE = 'data-dir.txt'
 const DATABASE_SIDECARS = ['-wal', '-shm', '-journal']
-const INSTALL_NAMES = [APP_NAME, ...PREVIOUS_NAMES]
 
 /** The data dir (database + library): `data/` under the home, unless the user moved it elsewhere. */
 export function resolveDataDir(home: string, moved = movedDataDir(home)): string {
@@ -97,7 +97,7 @@ export function installationDir(exe: string): string {
   const bundle = path.dirname(parent)
   if (bundle.endsWith('.app') && current === path.join(bundle, 'Contents', 'MacOS')) return bundle
   // NSIS can append the new product name to the registered directory at each rename.
-  const folderIndex = INSTALL_NAMES.indexOf(path.basename(current))
+  const folderIndex = INSTALL_NAMES.findIndex((name) => name === path.basename(current))
   const executableIndex = INSTALL_NAMES.findIndex((name) => path.basename(exe) === name + '.exe')
   if (executableIndex < 0 || executableIndex > folderIndex) return current
   let installation = current
@@ -193,18 +193,20 @@ function databaseIn(dir: string) {
  * Replaces the data dir with a copy of `source` (check it with `checkBackup` first) and returns where the current
  * data was kept. Closes the store: the app has to restart afterwards, whether this succeeds or throws.
  */
-export function importData(store: Store, dataDir: string, source: string, now = new Date()): string {
+export function importData(store: Store, home: string, dataDir: string, source: string, now = new Date()): string {
   store.close()
   const kept = `${dataDir}.before-import-${stamp(now)}`
   const staging = fs.mkdtempSync(`${dataDir}.import-`)
   let movedCurrent = false
+  let restorePhones: (() => void) | undefined
   try {
     checkBackup(source, dataDir)
     if (exists(kept)) throw new Error(strings().main.data.folderExists(kept))
     fs.cpSync(source, staging, { recursive: true, filter: dataCopyFilter(source) })
     renameLegacyDatabase(staging)
     checkBackup(staging, dataDir)
-    requireApprovalForImportedFollowUps(path.join(staging, DATABASE_FILE), now.getTime())
+    resetImportedApprovals(path.join(staging, DATABASE_FILE), now.getTime())
+    restorePhones = revokePhonesForImport(home)
     fs.renameSync(dataDir, kept)
     movedCurrent = true
     fs.renameSync(staging, dataDir)
@@ -214,6 +216,7 @@ export function importData(store: Store, dataDir: string, source: string, now = 
     if (movedCurrent) {
       try {
         fs.renameSync(kept, dataDir)
+        movedCurrent = false
       } catch (rollbackError) {
         const failure = rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
         message = strings().main.data.importRollbackFailed(kept, failure)
@@ -223,6 +226,8 @@ export function importData(store: Store, dataDir: string, source: string, now = 
       fs.rmSync(staging, { recursive: true, force: true })
     } catch (cleanupError) {
       throw new Error(message, { cause: cleanupError })
+    } finally {
+      if (!movedCurrent) restorePhones?.()
     }
     throw new Error(message, { cause: error })
   }

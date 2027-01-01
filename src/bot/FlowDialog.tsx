@@ -10,7 +10,7 @@ import { Icon } from '../ui/Icon'
 import { DetailAction, ListDetailDialog } from '../ui/ListDetailDialog'
 import { useNow } from '../ui/useNow'
 import { PanelCard, PanelSectionTitle } from './PanelCard'
-import { ModelTag } from './PanelModels'
+import { ModelTag } from './ModelTag'
 
 interface Props {
   botId: string

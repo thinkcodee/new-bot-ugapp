@@ -9,7 +9,6 @@ import {
   type AppBridge,
   type TaskView,
 } from '../../shared/bridge'
-import type { DevicesView } from '../../shared/devices'
 import type { FlowSaved } from '../../shared/flow'
 import { checkMiniAppDeletion, latestVersion, type MiniApp } from '../../shared/miniApp'
 import { miniAppPage } from '../../shared/miniAppPage'
@@ -61,13 +60,6 @@ type Said =
 type SentFrom = { id: string; name: string; version: number; isSentByApp: boolean }
 const MINI_APP_REPLY = words.miniAppReply
 const webOnly = () => Promise.reject(new Error(words.webOnly))
-const DEMO_ADDRESS = 'http://192.168.1.23:4317'
-const DEMO_DEVICES_OFF: DevicesView = { isLanOn: false, address: null, error: null, devices: [] }
-const DEMO_DEVICES: DevicesView['devices'] = [
-  { id: 'demo-iphone', name: 'iPhone', kind: 'phone', isOnline: true, lastSeenAt: Date.now() },
-  { id: 'demo-ipad', name: 'iPad', kind: 'tablet', isOnline: false, lastSeenAt: Date.now() - 26 * 60 * 60_000 },
-]
-
 /** The bridge behind `npm run dev` in a browser: canned conversations and one fixed reply, kept in memory only. */
 export function createDemoBridge(): AppBridge {
   const listeners = new Set<(event: HarnessEvent) => void>()
@@ -78,7 +70,6 @@ export function createDemoBridge(): AppBridge {
   const miniAppFiles = new Map(Object.entries(DEMO_MINI_APP_FILES))
   let sidebar: SidebarState | null = null
   let filledPrices = new Map<string, Price>()
-  let devices: DevicesView = DEMO_DEVICES_OFF
   let skills = demoSkills(Date.now()) // by the bot that has them
   const offers = new Map<string, SkillOffer>()
   const dutyOffers = new Map<string, DutyOffer>()
@@ -324,6 +315,7 @@ export function createDemoBridge(): AppBridge {
       panels.set(botId, { ...panel, routines })
       emit({ kind: 'routines', botId, routines })
     },
+    answerTaskOffer: webOnly,
     async answerDutyOffer(botId, offerId, isAccepted, isReviewOn) {
       const offer = dutyOffers.get(offerId)
       if (!offer) throw new Error(strings().harness.duty.offerGone)
@@ -478,18 +470,6 @@ export function createDemoBridge(): AppBridge {
       tab.opener = null
       tab.location.replace(REPOSITORY_URL)
     },
-    getDevices: async () => devices,
-    async setLanAccess(isOn) {
-      devices = isOn ? { ...devices, isLanOn: true, address: DEMO_ADDRESS, devices: DEMO_DEVICES } : DEMO_DEVICES_OFF
-      emit({ kind: 'devices', devices })
-      return devices
-    },
-    async removeDevice(deviceId) {
-      devices = { ...devices, devices: devices.devices.filter((device) => device.id !== deviceId) }
-      emit({ kind: 'devices', devices })
-      return devices
-    },
-    answerPairing: webOnly,
     checkForUpdate: webOnly,
     installUpdate: webOnly,
     onEvent(listener) {

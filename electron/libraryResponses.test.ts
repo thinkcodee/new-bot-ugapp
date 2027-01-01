@@ -6,7 +6,7 @@ import { beforeEach, expect, it } from 'vitest'
 import { miniAppTools } from '../harness/miniApps'
 import { createStore, type Store } from '../harness/store'
 import { createWorkspace, type Workspace } from '../harness/workspace'
-import { imageResponse, libraryFileResponse, miniAppResponse, pdfResponse } from './libraryResponses'
+import { imageResponse, miniAppResponse, pdfResponse } from './libraryResponses'
 
 let store: Store
 let workspace: Workspace
@@ -33,39 +33,17 @@ it('serves a mini app page sandboxed even when it is opened on its own', async (
   expect(response.headers.get('content-security-policy')).toMatch(/^sandbox allow-scripts;/)
 })
 
-it('opens no file a bot wrote as a page on a device', async () => {
-  fs.mkdirSync(path.join(workspace.root, 'out'), { recursive: true })
-  fs.writeFileSync(path.join(workspace.root, 'out', 'page.html'), '<script>alert(1)</script>')
-  expect((await libraryFileResponse(workspace, 'out/page.html')).status).toBe(403)
-})
-
-it('shows a document as plain text, with nothing in it running', async () => {
-  fs.writeFileSync(path.join(workspace.root, '周报.md'), '# 周报')
-  const response = await libraryFileResponse(workspace, encodeURIComponent('周报.md'))
-  expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8')
-  expect(response.headers.get('content-security-policy')).toMatch(/^sandbox;/)
-  expect(await response.text()).toBe('# 周报')
-})
-
-it('shows a HEIC photo, which the panel lists as media, on a device as an image', async () => {
-  fs.writeFileSync(path.join(workspace.root, 'photo.HEIC'), 'x')
-  const response = await libraryFileResponse(workspace, 'photo.HEIC')
-  expect(response.status).toBe(200)
-  expect(response.headers.get('content-type')).toBe('image/heic')
-})
-
 it('serves no image from outside the library', async () => {
   expect((await imageResponse(workspace, '..%2F..%2Fsecret.png')).status).toBe(404)
 })
 
-it('streams a library PDF inline on desktop without sharing it with paired devices', async () => {
+it('streams a library PDF inline on desktop', async () => {
   const file = '合作方案 #1.PDF'
   const bytes = new Uint8Array([37, 80, 68, 70, 45, 255, 0])
   workspace.write(file, bytes)
   const response = await pdfResponse(workspace, encodeURIComponent(file))
   expect(response.headers.get('content-type')).toBe('application/pdf')
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes)
-  expect((await libraryFileResponse(workspace, encodeURIComponent(file))).status).toBe(403)
   expect((await imageResponse(workspace, encodeURIComponent(file))).status).toBe(404)
 })
 

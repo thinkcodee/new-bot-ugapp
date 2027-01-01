@@ -7,6 +7,7 @@ export interface SidebarState {
   bots: Bot[] // every bot, the main one first
   sections: Section[] // ordered, excludes the fixed 其他 bucket
   placement: Record<string, string> // botId -> section id; absent = 其他
+  botOrder: string[]
   pinned: string[] // ordered
   hidden: string[]
   archived: string[]
@@ -46,6 +47,7 @@ const Stored = z.object({
   bots: listOf(StoredBot).catch([]),
   sections: listOf(StoredSection).catch([]),
   placement: z.record(z.string(), z.string().catch('')).catch({}),
+  botOrder: listOf(z.string()).catch([]),
   pinned: listOf(z.string()).catch([MAIN_BOT_ID]),
   hidden: listOf(z.string()).catch([]),
   archived: listOf(z.string()).catch([]),
@@ -79,6 +81,7 @@ function withoutDanglingReferences(stored: z.infer<typeof Stored>): SidebarState
   return {
     ...stored,
     bots,
+    botOrder: known(stored.botOrder),
     placement: Object.fromEntries(
       Object.entries(stored.placement).filter(([botId, sectionId]) => botIds.has(botId) && sectionIds.has(sectionId)),
     ),

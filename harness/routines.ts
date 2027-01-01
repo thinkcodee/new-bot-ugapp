@@ -30,17 +30,20 @@ const SCHEDULE_ERROR = {
     'cron 必须是 5 段（分 时 日 月 周）并且将来会到点，例如 "0 8 * * 1-5"；timezone 必须是 IANA 时区名，例如 "Asia/Shanghai"',
 }
 
-export const Routine = z.object({
-  id: z.string(),
-  name: z.string(),
-  prompt: z.string(),
-  cron: z.string(),
-  timezone: z.string(),
-  isEnabled: z.boolean(),
-  enabledAt: z.number().optional(), // a tick can span the moment this routine was created or resumed
-  flowId: z.string().optional(), // the flow of its bot each run follows
-  model: ModelChoice.optional().catch(undefined), // what each run is set to; undefined: its flow's model, else its bot's task model, else the main one
-})
+export const Routine = z
+  .object({
+    id: z.string(),
+    mobileSource: z.string().optional(),
+    name: z.string(),
+    prompt: z.string(),
+    cron: z.string(),
+    timezone: z.string(),
+    isEnabled: z.boolean(),
+    enabledAt: z.number().optional(), // a tick can span the moment this routine was created or resumed
+    flowId: z.string().optional(), // the flow of its bot each run follows
+    model: ModelChoice.optional().catch(undefined), // what each run is set to; undefined: its flow's model, else its bot's task model, else the main one
+  })
+  .transform((routine) => (routine.mobileSource ? { ...routine, flowId: undefined, model: undefined } : routine))
 export type Routine = z.infer<typeof Routine>
 
 export const NewRoutine = z
@@ -86,6 +89,19 @@ export function routineViews(routines: Routine[], now = new Date()): RoutineView
   }))
 }
 
+export function addRoutine(
+  store: Store,
+  emit: (event: HarnessEvent) => void,
+  botId: string,
+  routine: Routine,
+  maxRoutines: number,
+) {
+  updateRoutines(store, emit, botId, (routines) => {
+    if (routines.length >= maxRoutines) throw new Error(`最多 ${maxRoutines} 个例行任务，先删掉不用的`)
+    return [...routines, routine]
+  })
+}
+
 export function updateRoutines(
   store: Store,
   emit: (event: HarnessEvent) => void,
@@ -111,9 +127,11 @@ export function patchRoutine(
   patch: Partial<Omit<Routine, 'id'>> | null,
 ) {
   updateRoutines(store, emit, botId, (routines) => {
-    if (!routines.some((routine) => routine.id === routineId))
-      throw new Error(strings().harness.routineNotFound(routineId))
+    const current = routines.find((routine) => routine.id === routineId)
+    if (!current) throw new Error(strings().harness.routineNotFound(routineId))
     if (!patch) return routines.filter((routine) => routine.id !== routineId)
+    if (current.mobileSource && ('model' in patch || 'flowId' in patch))
+      throw new Error('手机周报沿用已授权的模型和试跑内容。请在手机重新试跑，再创建新的每周报告。')
     return routines.map((routine) => (routine.id === routineId ? { ...routine, ...patch } : routine))
   })
 }

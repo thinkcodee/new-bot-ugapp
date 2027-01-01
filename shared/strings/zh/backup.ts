@@ -223,7 +223,7 @@ export const backup = {
     elsewhere: '在别的电脑上备份过？先在「添加云端备份」里连上那个位置。',
     confirmTitle: (when: string) => `恢复到 ${when}？`,
     confirmBody:
-      '当前的全部数据会换成这份备份。当前数据不会删掉，会改名留在数据目录旁边，名字带 before-import。恢复完应用会重新打开。',
+      '这份备份会替换当前的全部数据。原数据会改名留在数据目录旁边，名字带 before-import。已配对的手机将失去访问权限，需要重新配对。恢复完应用会重新打开。',
     keysNotIncluded: '模型账号和 API Key 不在备份里，换了电脑要到「模型服务」重新连接。',
     restore: '恢复并重启',
     downloading: (percent: number) => `正在取回备份… ${percent}%`,

@@ -7,12 +7,13 @@ interface Props {
   group: Extract<Message, { kind: 'unchanged' }>
   focusNonce?: number
   isSelecting: boolean
+  isOpen: boolean
+  onToggle: () => void
   onRead: () => void
   children: ReactNode
 }
 
-export function UnchangedReports({ group, focusNonce, isSelecting, onRead, children }: Props) {
-  const [isOpen, setIsOpen] = useState(false)
+export function UnchangedReports({ group, focusNonce, isSelecting, isOpen, onToggle, onRead, children }: Props) {
   const [closedAt, setClosedAt] = useState<number>()
   const expanded = isSelecting || isOpen || (focusNonce !== undefined && closedAt !== focusNonce)
   return (
@@ -24,7 +25,7 @@ export function UnchangedReports({ group, focusNonce, isSelecting, onRead, child
         onClick={() => {
           onRead()
           setClosedAt(focusNonce)
-          setIsOpen(!expanded)
+          if (isOpen || !expanded) onToggle()
         }}
         className="group flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-surface px-3 py-2 text-left text-sm text-soft shadow-card"
       >

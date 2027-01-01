@@ -365,6 +365,28 @@ it('keeps the main model when it remains available after editing its account', a
   expect(createModelServices(dir).view().chat).toEqual(chat)
 })
 
+it('waits for confirmation before switching a Kimi account to a platform without its main model', async () => {
+  const services = createModelServices(dir)
+  const original = { id: null, service: 'kimi', name: '', baseURL: 'https://api.moonshot.cn/v1', apiKey: 'test-open' }
+  const chat = { accountId: 'kimi', model: 'kimi-k2' }
+  listModels.mockResolvedValue([chat.model])
+  await services.saveAccount(original, null)
+  const before = services.setChatModel(chat)
+
+  const change = { ...original, id: chat.accountId, baseURL: 'https://api.kimi.com/coding/v1', apiKey: 'test-code' }
+  listModels.mockResolvedValue(['kimi-for-coding'])
+  expect(await services.saveAccount(change, null)).toEqual({ kind: 'confirm', model: chat.model })
+  expect(createModelServices(dir).view()).toEqual(before)
+  expect(await services.listModels(chat.accountId)).toEqual([chat.model])
+
+  await services.saveAccount({ ...change, replaceModel: chat.model }, null)
+  expect(createModelServices(dir).view()).toMatchObject({
+    accounts: [{ id: chat.accountId, baseURL: change.baseURL }],
+    chat: null,
+  })
+  expect(await services.listModels(chat.accountId)).toEqual(['kimi-for-coding'])
+})
+
 it('clears DeepSeek search when its model account moves to a relay', async () => {
   const services = createModelServices(dir)
   await services.saveAccount(DEEPSEEK, null)

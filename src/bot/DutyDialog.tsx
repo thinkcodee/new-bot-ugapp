@@ -27,7 +27,7 @@ interface Props {
   isOkrOn: boolean
   page: DutyPage // the one to show first
   onFill: (text: string) => void // closes the dialog and puts the text in the bot's message box
-  onReview?: (isOn: boolean) => void // absent on a device: the review is switched on the computer
+  onReview: (isOn: boolean) => void
   onClose: () => void
 }
 
@@ -94,7 +94,7 @@ interface ViewContext {
   routines: RoutineView[]
   now: number
   onShow: (page: DutyPage) => void
-  onReview?: (isOn: boolean) => void
+  onReview: (isOn: boolean) => void
 }
 
 /** The shown page's name, a line about it, what 在聊天里改 puts in the box, and the page itself. */

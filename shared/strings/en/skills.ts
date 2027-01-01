@@ -80,7 +80,6 @@ export const skills: Strings['skills'] = {
     files: (count) => plural(count, 'file'),
     replaces: (version) => (version ? `Replaces the installed v${version}` : 'Replaces the installed one'),
     viewFiles: 'View files',
-    onComputer: 'Decide on the computer',
     decline: 'Don’t install',
     install: 'Install',
     installing: 'Installing…',

@@ -1,6 +1,7 @@
 export const APP_NAME = 'NewBot'
 export const LEGACY_NAME = 'Nengyong Bot'
 export const PREVIOUS_NAMES = ['New Bot', LEGACY_NAME] as const
+export const INSTALL_NAMES = [APP_NAME, ...PREVIOUS_NAMES] as const
 export const APP_SLUG = 'new-bot'
 export const WEBSITE_URL = 'https://newbot.app/'
 export const REPOSITORY_URL = `https://github.com/zhukunpenglinyutong/${APP_SLUG}`

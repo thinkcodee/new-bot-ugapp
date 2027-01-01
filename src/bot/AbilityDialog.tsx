@@ -21,8 +21,8 @@ interface Props {
   panelOf: (botId: string) => PanelData
   isOkrOn: boolean
   onFill: (botId: string, text: string) => void // puts the text in the bot's message box
-  onReview?: (botId: string, isOn: boolean) => void // a duty's weekly review; absent on a device
-  onReveal?: (skill: SkillKey) => Promise<void> // absent where there is no Finder
+  onReview: (botId: string, isOn: boolean) => void
+  onReveal: (skill: SkillKey) => Promise<void>
   onClose: () => void
 }
 
@@ -47,7 +47,7 @@ export function AbilityDialog({ opened, bots, panelOf, isOkrOn, onFill, onReview
           isOkrOn={isOkrOn}
           page={opened.page}
           onFill={fill}
-          onReview={onReview && ((isOn) => onReview(bot.id, isOn))}
+          onReview={(isOn) => onReview(bot.id, isOn)}
           onClose={onClose}
         />
       )

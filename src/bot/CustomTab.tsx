@@ -8,7 +8,6 @@ import { type BotModelBridge, BotModelPicker } from './BotModelPicker'
 import { CustomPrompt } from './CustomPrompt'
 import type { PromptDrafts } from './promptDrafts'
 import { PanelCard, PanelSectionTitle } from './PanelCard'
-import { modelWarning } from './PanelModels'
 
 interface Props {
   bot: Bot
@@ -25,7 +24,14 @@ export function CustomTab({ bot, thread, bridge, onSuggest, promptDrafts }: Prop
   return (
     <>
       <CustomPrompt bot={bot} bridge={bridge} drafts={promptDrafts} />
-      <CustomModels botId={bot.id} models={panel.models} entries={entries} bridge={bridge} onSuggest={onSuggest} />
+      <CustomModels
+        botId={bot.id}
+        models={panel.models}
+        entries={entries}
+        lastFallback={thread.lastFallback}
+        bridge={bridge}
+        onSuggest={onSuggest}
+      />
     </>
   )
 }
@@ -34,11 +40,12 @@ interface ModelsProps {
   botId: string
   models: BotModels
   entries: Entry[]
+  lastFallback?: Thread['lastFallback']
   bridge: BotModelBridge
   onSuggest: (texts: string[]) => void
 }
 
-export function CustomModels({ botId, models, entries, bridge, onSuggest }: ModelsProps) {
+export function CustomModels({ botId, models, entries, lastFallback, bridge, onSuggest }: ModelsProps) {
   const words = strings().bot.models
   return (
     <>
@@ -59,7 +66,7 @@ export function CustomModels({ botId, models, entries, bridge, onSuggest }: Mode
       <PanelCard>
         <ul aria-label={words.title} className="divide-y divide-line">
           {BotModelTarget.options.map((target) => {
-            const warning = modelWarning(models, target, entries)
+            const warning = modelWarning(models, target, entries, lastFallback)
             return (
               <li key={target} className="p-1.5">
                 <BotModelPicker
@@ -78,4 +85,19 @@ export function CustomModels({ botId, models, entries, bridge, onSuggest }: Mode
       <p className="mt-2 text-xs text-muted">{words.exceptions}</p>
     </>
   )
+}
+
+function modelWarning(
+  models: BotModels,
+  target: BotModelTarget,
+  entries: Entry[],
+  lastFallback?: Thread['lastFallback'],
+) {
+  const choice = models[target]
+  if (!choice) return
+  const words = strings().bot.models
+  if (choice.isGone) return words.accountGone(models.main)
+  if (target !== 'chat') return
+  const last = entries.findLast((entry) => entry.kind === 'bot') ?? lastFallback
+  if (last?.fallbackFrom === choice.model) return words.fellBack(last.model ?? models.main ?? words.notSet)
 }

@@ -49,7 +49,7 @@ export function taskControl(
   }
 }
 
-export function applyTaskControl(
+export function prepareTaskControl(
   botId: string,
   input: EntryInput | undefined,
   waiting: { control?: TaskControl; inputs: EntryInput[] } | undefined,
@@ -61,12 +61,14 @@ export function applyTaskControl(
   const request = taskControl(botId, input, store.unfinishedTasks(), hasPendingInput)
   const control: TaskControl | undefined =
     hasPendingInput && (waiting?.control || request) ? { kind: 'confirm' } : request
-  if (request?.kind === 'stop') tasks.stop(request.taskId)
-  else if (request?.kind === 'restrict') tasks.amend(request.botId, request.taskId, request.text, request.revision)
-  else return { input, control }
+  if (request?.kind !== 'stop' && request?.kind !== 'restrict') return { input, control }
+  const apply = () => {
+    if (request.kind === 'stop') tasks.stop(request.taskId)
+    else tasks.amend(request.botId, request.taskId, request.text, request.revision)
+  }
   const words = strings().harness.chat
   const taskNotice = request.kind === 'stop' ? words.stopRequested(request.title) : words.updateRecorded(request.title)
-  return { input: { ...input, appliedToTask: request.taskId }, control, taskNotice }
+  return { input: { ...input, appliedToTask: request.taskId }, control, taskNotice, apply }
 }
 
 function stopRequest(command: string): string | undefined {

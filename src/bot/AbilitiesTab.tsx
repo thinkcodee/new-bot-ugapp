@@ -28,7 +28,7 @@ export function AbilitiesTab({ ability, onAbility }: Props) {
     skills: panel.skills.length,
   }
   const shared = useSkills().upload
-  const upload = shared ? { ...shared, offer: shared.offer?.botId === bot.id ? shared.offer : null } : null // picked for another bot
+  const upload = { ...shared, offer: shared.offer?.botId === bot.id ? shared.offer : null }
   const content = () => {
     switch (ability) {
       case 'duty':
@@ -54,7 +54,7 @@ export function AbilitiesTab({ ability, onAbility }: Props) {
             ))}
           </div>
         </LayoutGroup>
-        {ability === 'skills' && upload && (
+        {ability === 'skills' && (
           <SkillUploader
             botName={bot.name}
             isMain={bot.id === MAIN_BOT_ID}

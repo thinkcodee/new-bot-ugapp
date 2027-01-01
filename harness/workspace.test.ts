@@ -11,19 +11,19 @@ beforeEach(() => {
   dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'workspace-')))
 })
 
-it('puts relative paths in the library and returns them relative', () => {
+it('puts relative paths in the library and returns them relative', async () => {
   const ws = createWorkspace(path.join(dir, 'library'))
   expect(ws.write('notes/a.md', 'hi')).toBe('notes/a.md')
   expect(ws.read('notes/a.md', 0, DEFAULT_LIMITS)).toBe('hi')
-  expect(ws.list()).toEqual(['notes/'])
+  expect(await ws.list()).toEqual(['notes/'])
 })
 
-it('reads and writes absolute paths outside the library and returns them absolute', () => {
+it('reads and writes absolute paths outside the library and returns them absolute', async () => {
   const ws = createWorkspace(path.join(dir, 'library'))
   const outside = path.join(dir, 'project', 'README.md')
   expect(ws.write(outside, 'hello')).toBe(outside)
   expect(ws.read(outside, 0, DEFAULT_LIMITS)).toBe('hello')
-  expect(ws.list(path.join(dir, 'project'))).toEqual(['README.md'])
+  expect(await ws.list(path.join(dir, 'project'))).toEqual(['README.md'])
 })
 
 it('lets a relative path climb out of the library', () => {
@@ -31,11 +31,11 @@ it('lets a relative path climb out of the library', () => {
   expect(ws.write('../escape.md', 'x')).toBe(path.join(dir, 'escape.md'))
 })
 
-it('reads ~ as the home directory', () => {
+it('reads ~ as the home directory', async () => {
   vi.spyOn(os, 'homedir').mockReturnValue(dir)
   const ws = createWorkspace(path.join(dir, 'library'))
   expect(ws.write('~/Desktop/a.md', 'x')).toBe(path.join(dir, 'Desktop', 'a.md'))
-  expect(ws.list('~')).toContain('Desktop/')
+  expect(await ws.list('~')).toContain('Desktop/')
 })
 
 it('keeps resolve, which the renderer reaches, inside the library, including through symlinks', () => {
@@ -139,5 +139,19 @@ it('stops at a missing volume root when an old file link points to a disconnecte
     expect(visited.has(path.parse(dir).root)).toBe(true)
   } finally {
     inspect.mockRestore()
+  }
+})
+
+it('lists a folder without blocking the main thread that handles phone connections', async () => {
+  const workspace = createWorkspace(path.join(dir, 'library'))
+  workspace.write('example/readme.txt', 'hi')
+  workspace.write('.hidden', 'private')
+  const scan = vi.spyOn(fs, 'readdirSync').mockImplementation(() => {
+    throw new Error('Cannot wait for a folder on the main thread')
+  })
+  try {
+    expect(await workspace.list()).toEqual(['example/'])
+  } finally {
+    scan.mockRestore()
   }
 })

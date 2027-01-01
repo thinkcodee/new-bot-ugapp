@@ -13,7 +13,7 @@ interface Props {
   offer: SkillOffer
   botName: string // whose chat or panel the card is in
   forBot?: Bot // the bot it goes to, when that is not the one whose chat this is
-  onAnswer?: (names: string[]) => Promise<void> // absent where installing is not decided (a device): the card says where it is
+  onAnswer: (names: string[]) => Promise<void>
 }
 
 const SCRIPTS_SHOWN = 5 // the rest are one click away, in the files dialog
@@ -35,7 +35,6 @@ export function SkillOfferCard({ offer, botName, forBot, onAnswer }: Props) {
   const viewFiles = (name: string) =>
     openSkillFiles({ ref: { kind: 'offer', offer: offer.offer, name }, botName: forBot?.name ?? botName })
   const send = async (names: string[]) => {
-    if (!onAnswer) return
     setAnswer({ kind: 'sending', names })
     setError(null)
     try {
@@ -89,22 +88,16 @@ export function SkillOfferCard({ offer, botName, forBot, onAnswer }: Props) {
             </button>
           )}
           <span className="flex-1" />
-          {onAnswer ? (
-            <>
-              <Button disabled={isSending} onClick={() => send([])}>
-                {words.decline}
-              </Button>
-              <PrimaryButton disabled={isSending || !chosen.length} onClick={() => send(chosen)}>
-                {answer.kind === 'sending' && answer.names.length
-                  ? words.installing
-                  : single
-                    ? words.install
-                    : words.installCount(chosen.length)}
-              </PrimaryButton>
-            </>
-          ) : (
-            <span className="text-sm text-muted">{words.onComputer}</span>
-          )}
+          <Button disabled={isSending} onClick={() => send([])}>
+            {words.decline}
+          </Button>
+          <PrimaryButton disabled={isSending || !chosen.length} onClick={() => send(chosen)}>
+            {answer.kind === 'sending' && answer.names.length
+              ? words.installing
+              : single
+                ? words.install
+                : words.installCount(chosen.length)}
+          </PrimaryButton>
         </div>
       </div>
     </div>

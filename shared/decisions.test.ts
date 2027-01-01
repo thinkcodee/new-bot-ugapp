@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from './bridge'
-import { chatOffer, pendingDecisions } from './decisions'
+import { chatOffer, pendingDecisions, questionForAnswer, quotedText, restorableQuestions } from './decisions'
 import { SKILL_OFFER_TTL_MS } from './skill'
 
 const NOW = Date.parse('2026-11-27T10:00:00+08:00')
@@ -55,6 +55,23 @@ const reply = (seq: number, quoted: number): Entry => ({
 })
 const ignored = (seq: number, ask: number): Entry => ({ seq, at: NOW, kind: 'ask-ignored', ask })
 const seqs = (entries: Entry[]) => pendingDecisions(entries, NOW).map((decision) => decision.seq)
+
+const proposal = tool(2, 'ask_user', {
+  question: '可以发布吗？',
+  answers: ['同意', '拒绝'],
+  task: { title: '发布', brief: '合并 PR #1697', botId: 'writer', offer: 'approval', sourceSeq: 1 },
+})
+
+it('does not turn a typed approval into an answer to an execution request', () => {
+  const pending = pendingDecisions([proposal], NOW)
+  expect(pending).toHaveLength(1)
+  expect(questionForAnswer(pending, '同意')).toBeNull()
+  expect(() => quotedText(proposal, pending)).toThrow()
+})
+
+it('does not offer to reopen an execution decision as a regular question', () => {
+  expect(restorableQuestions([proposal, ignored(3, 2)], NOW)).toEqual([])
+})
 
 it('waits on a duty card until it is answered', () => {
   const answer: Entry = { seq: 2, at: NOW, kind: 'duty-answer', offer: 'd1', botId: 'writer', isAccepted: false }

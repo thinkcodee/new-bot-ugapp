@@ -16,13 +16,12 @@ export interface SkillUpload {
 
 /**
  * The skills tab's upload from this computer: the card of the skills the last pick found, or why it could not be read.
- * Picking again replaces the card; cancelling the dialog keeps it. Null on a device: skills are uploaded on the computer.
+ * Picking again replaces the card; cancelling the dialog keeps it.
  */
-export function useSkillUpload(botId: string, uploads: SkillUploads | undefined): SkillUpload | null {
+export function useSkillUpload(botId: string, uploads: SkillUploads): SkillUpload {
   const [offer, setOffer] = useState<SkillOffer | null>(null)
   const [isPicking, setIsPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!uploads) return null
   const pick = async (kind: SkillUploadKind) => {
     setIsPicking(true)
     setError(null)

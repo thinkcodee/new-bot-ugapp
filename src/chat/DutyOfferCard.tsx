@@ -10,7 +10,7 @@ import { AskButton } from './AskButton'
 interface Props {
   offer: DutyOffer
   accent?: string // the colour of the user's bubbles
-  onAnswer?: (isAccepted: boolean, isReviewOn: boolean) => Promise<void> // absent on a device: the card says where to decide
+  onAnswer: (isAccepted: boolean, isReviewOn: boolean) => Promise<void>
 }
 
 /**
@@ -23,7 +23,6 @@ export function DutyOfferCard({ offer, accent, onAnswer }: Props) {
   const [isReviewOn, setIsReviewOn] = useState(offer.isReviewOn)
   const [error, setError] = useState<string | null>(null)
   const send = async (isAccepted: boolean) => {
-    if (!onAnswer) return
     setIsSending(true)
     setError(null)
     try {
@@ -49,7 +48,7 @@ export function DutyOfferCard({ offer, accent, onAnswer }: Props) {
                   {isReviewOn ? strings().bot.okr.reviewOn : strings().bot.okr.reviewOff}
                 </small>
               </span>
-              {onAnswer && <Switch label={strings().bot.okr.review} isOn={isReviewOn} onChange={setIsReviewOn} />}
+              <Switch label={strings().bot.okr.review} isOn={isReviewOn} onChange={setIsReviewOn} />
             </div>
           )}
         </div>
@@ -61,18 +60,12 @@ export function DutyOfferCard({ offer, accent, onAnswer }: Props) {
       )}
       <div className="flex shrink-0 items-center gap-2 border-t border-line py-3 pr-3.5 pl-6">
         <small className="flex-1 text-xs text-muted">{strings().chat.asks.yoursToDecide}</small>
-        {onAnswer ? (
-          <>
-            <AskButton accent={accent} isLarge disabled={isSending} onClick={() => send(false)}>
-              {words.offer.decline}
-            </AskButton>
-            <AskButton accent={accent} isLarge isPrimary disabled={isSending} onClick={() => send(true)}>
-              {words.offer.accept}
-            </AskButton>
-          </>
-        ) : (
-          <span className="text-sm text-muted">{words.offer.onComputer}</span>
-        )}
+        <AskButton accent={accent} isLarge disabled={isSending} onClick={() => send(false)}>
+          {words.offer.decline}
+        </AskButton>
+        <AskButton accent={accent} isLarge isPrimary disabled={isSending} onClick={() => send(true)}>
+          {words.offer.accept}
+        </AskButton>
       </div>
     </>
   )

@@ -74,7 +74,6 @@ export const skills = {
     files: (count: number) => `${count} 个文件`,
     replaces: (version: string) => (version ? `会替换已装的 v${version}` : '会替换已装的同名技能'),
     viewFiles: '查看文件',
-    onComputer: '在电脑上确认',
     decline: '不装',
     install: '装上',
     installing: '正在装…',

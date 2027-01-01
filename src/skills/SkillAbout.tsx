@@ -14,7 +14,7 @@ interface Props {
   skill: SkillView
   botName: string // whose it is
   isOthers: boolean // the main bot's list showing another bot's skill
-  onRemove?: () => Promise<void> // absent where skills are not removed (a device)
+  onRemove: () => Promise<void>
 }
 
 /** What a skill is for: when the bot uses it, how (its SKILL.md), the scripts it runs, and its uses. */
@@ -27,7 +27,7 @@ export function SkillAbout({ skill, botName, isOthers, onRemove }: Props) {
   )
   const [isConfirming, setIsConfirming] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
-  const remove = () => onRemove?.().catch((error) => setFailure(words.removeFailed(ipcErrorMessage(error))))
+  const remove = () => onRemove().catch((error) => setFailure(words.removeFailed(ipcErrorMessage(error))))
   return (
     <div className="flex max-w-[680px] flex-col px-6 pt-1 pb-8 max-sm:px-4.5">
       {isOthers && (
@@ -66,15 +66,13 @@ export function SkillAbout({ skill, botName, isOthers, onRemove }: Props) {
           {failure}
         </p>
       )}
-      {onRemove && (
-        <button
-          type="button"
-          onClick={() => setIsConfirming(true)}
-          className="mt-6 -ml-1 self-start rounded-md px-1 py-0.5 text-sm text-danger"
-        >
-          {words.remove}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setIsConfirming(true)}
+        className="mt-6 -ml-1 self-start rounded-md px-1 py-0.5 text-sm text-danger"
+      >
+        {words.remove}
+      </button>
       <AnimatePresence>
         {isConfirming && (
           <ConfirmDialog

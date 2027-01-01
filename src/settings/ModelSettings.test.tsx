@@ -23,6 +23,14 @@ const OPENAI = {
   baseURL: 'https://api.openai.com/v1',
   keyHint: '••••5678',
 }
+const KIMI = {
+  id: 'kimi',
+  service: 'kimi' as const,
+  name: 'Kimi',
+  baseURL: 'https://api.moonshot.cn/v1',
+  keyHint: '••••6789',
+}
+const KIMI_CODE_URL = 'https://api.kimi.com/coding/v1'
 const CONNECTED: ModelServicesView = {
   accounts: [DEEPSEEK],
   chat: { accountId: 'deepseek', model: 'deepseek-flash' },
@@ -196,6 +204,77 @@ it('preserves the saved manual ID until the user switches back to automatic disc
     expect.not.objectContaining({ manualModel: expect.any(String) }),
     null,
   )
+})
+
+it('defaults the single Kimi entry to Kimi Code and tests the subscription endpoint', async () => {
+  const { user, bridge } = renderPage()
+  await user.click(screen.getByRole('button', { name: '添加账号' }))
+  await user.click(await screen.findByRole('button', { name: /^Kimi/ }))
+  expect(screen.getByRole('button', { name: '服务类型 Kimi Code（会员订阅）' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /www.kimi.com/ })).toHaveAttribute(
+    'href',
+    'https://www.kimi.com/code/console',
+  )
+  await user.type(screen.getByLabelText('API Key'), 'test-code')
+  await user.click(screen.getByRole('button', { name: '测试连接' }))
+  expect(bridge.previewAccount).toHaveBeenCalledWith(
+    expect.objectContaining({ service: 'kimi', baseURL: KIMI_CODE_URL }),
+  )
+  expect(await screen.findByRole('dialog', { name: '测试连接' })).toHaveTextContent(KIMI_CODE_URL + '/chat/completions')
+})
+
+it('switches the Kimi address and key link together without carrying the subscription key over', async () => {
+  const { user, bridge } = renderPage()
+  await user.click(screen.getByRole('button', { name: '添加账号' }))
+  await user.click(await screen.findByRole('button', { name: /^Kimi/ }))
+  await user.click(screen.getByRole('button', { name: '自定义接口地址' }))
+  expect(screen.getByLabelText('接口地址')).toHaveValue(KIMI_CODE_URL)
+  await user.type(screen.getByLabelText('API Key'), 'test-code')
+  await user.click(screen.getByRole('button', { name: '显示 Key' }))
+  await user.click(screen.getByRole('button', { name: /服务类型/ }))
+  const options = await screen.findAllByRole('menuitemcheckbox')
+  expect(options).toHaveLength(2)
+  expect(options[0]).toHaveAccessibleName('Kimi Code（会员订阅）')
+  expect(options[1]).toHaveAccessibleName('开放平台（按量付费）')
+  await user.click(options[1])
+  expect(screen.getByLabelText('接口地址')).toHaveValue(KIMI.baseURL)
+  expect(screen.getByRole('link', { name: /platform.moonshot.cn/ })).toHaveAttribute(
+    'href',
+    'https://platform.moonshot.cn/console/api-keys',
+  )
+  expect(screen.getByLabelText('API Key')).toHaveValue('')
+  expect(screen.getByLabelText('API Key')).toHaveAttribute('type', 'password')
+  expect(screen.getByRole('button', { name: '连接' })).toBeDisabled()
+  await user.type(screen.getByLabelText('API Key'), 'test-open{enter}')
+  expect(bridge.saveAccount).toHaveBeenCalledWith(
+    expect.objectContaining({ service: 'kimi', baseURL: KIMI.baseURL, apiKey: 'test-open' }),
+    null,
+  )
+})
+
+it('keeps an existing Kimi Open Platform account on its saved address until explicitly switched', async () => {
+  const { user, bridge } = renderPage({ ...CONNECTED, accounts: [DEEPSEEK, KIMI] })
+  await user.click(screen.getByRole('button', { name: /^Kimi/ }))
+  expect(screen.queryByLabelText('接口地址')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('API Key')).toHaveAttribute('placeholder', expect.stringContaining(KIMI.keyHint))
+  await user.click(screen.getByRole('button', { name: '服务类型 开放平台（按量付费）' }))
+  await user.click(await screen.findByRole('menuitemcheckbox', { name: 'Kimi Code（会员订阅）' }))
+  expect(screen.getByRole('button', { name: '测试连接' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+  await user.type(screen.getByLabelText('API Key'), 'test-code{enter}')
+  expect(bridge.saveAccount).toHaveBeenCalledWith(
+    expect.objectContaining({ id: 'kimi', service: 'kimi', baseURL: KIMI_CODE_URL, apiKey: 'test-code' }),
+    null,
+  )
+})
+
+it('shows a saved custom Kimi address without suggesting an unrelated key page', async () => {
+  const { user } = renderPage({ ...CONNECTED, accounts: [DEEPSEEK, { ...KIMI, baseURL: CUSTOM.baseURL }] })
+  await user.click(screen.getByRole('button', { name: /^Kimi/ }))
+  expect(screen.getByLabelText('接口地址')).toHaveValue(CUSTOM.baseURL)
+  expect(screen.getByRole('button', { name: '服务类型 自定义接口地址' })).toBeInTheDocument()
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
 })
 
 it('shows the new OpenAI protocol in the test confirmation without sending on cancel', async () => {

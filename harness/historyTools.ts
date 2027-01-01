@@ -36,7 +36,7 @@ export function historyTools(store: Store, { searchPreviewChars, readWindowChars
           const [entry] = store.range(row.transcriptId, row.seq, row.seq)
           if (!entry || !('text' in entry)) return []
           const name = state.bots[row.transcriptId]?.name ?? row.transcriptId
-          return [{ bot: name, ...historyItem(state, row.transcriptId, name, entry, preview(entry.text)) }]
+          return [{ bot: name, ...historyItem(state, row.transcriptId, name, entry, preview(entryText(entry))) }]
         })
       },
     }),

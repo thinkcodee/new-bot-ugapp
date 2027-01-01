@@ -145,15 +145,10 @@ export const bot: Strings['bot'] = {
     chatHint: 'Applies from the next chat turn.',
     tasksHint: 'Applies to new tasks. Tasks already running keep their model.',
     search: 'Search accounts or models',
-    switchHint:
-      'To switch models, just tell it, like “use Kimi for the checks” or “chat with me on local qwen from now on”',
     followsMain: 'Follows the main model',
     accountGone: (main) =>
       main ? `Account disconnected, using the main model ${main}` : 'Account disconnected, no main model set',
     fellBack: (main) => `Unreachable last time, used the main model ${main}`,
-    askedInChat: 'You asked for it in the chat',
-    tasksFollowMain: 'Follows the main model unless tagged',
-    tasksAskedInChat: 'You asked for it in the chat; any set on their own are tagged',
   },
   customPrompt: {
     title: 'Custom prompt',
@@ -220,7 +215,6 @@ export const bot: Strings['bot'] = {
       agreed: (version) => `Duty agreed · version ${version}`,
       declined: 'Not agreed; the duty stays as it was',
       void: 'A newer card replaced this one',
-      onComputer: 'Confirm on the computer',
       failed: (reason) => `Could not save: ${reason}`,
     },
   },

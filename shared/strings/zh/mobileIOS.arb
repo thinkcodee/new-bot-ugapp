@@ -1,0 +1,7 @@
+{
+  "NSCameraUsageDescription": "扫描电脑上的邀请二维码，或拍照添加到草稿。",
+  "NSLocalNetworkUsageDescription": "连接你确认的 Mac，按你的授权查看 Bot、收发消息和管理文字任务。",
+  "NSPhotoLibraryUsageDescription": "选择一张照片用作头像或添加到草稿。",
+  "NSMicrophoneUsageDescription": "听写你要添加到草稿的内容。",
+  "NSSpeechRecognitionUsageDescription": "通过系统语音识别把听写转为可编辑文字。"
+}

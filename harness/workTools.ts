@@ -5,12 +5,15 @@ import { codingAgentRunBy } from './codingAgentCommand'
 import type { CodingAgentName } from './codingAgents'
 import { runCommand } from './command'
 import { commandShell } from './commandShell'
+import { githubAction, type GitHubAction, type GitHubTarget } from './githubAction'
 import { Offset } from './textWindow'
 import { fetchUrl } from './web'
 import { type SearchConfig, webSearch } from './webSearch'
 import type { Workspace } from './workspace'
 
 interface WorkContext {
+  github?: GitHubTarget
+  checkWrite?: (kind: GitHubAction['kind']) => void
   workspace: Workspace
   searchConfig: () => SearchConfig | null
   limits: Limits
@@ -19,8 +22,65 @@ interface WorkContext {
 }
 
 /** Files, the web and progress: the tools that do the work itself. */
-export function workTools({ workspace, searchConfig, limits, onStatus, codingAgents }: WorkContext) {
+export function workTools({
+  workspace,
+  searchConfig,
+  limits,
+  onStatus,
+  codingAgents,
+  github,
+  checkWrite,
+}: WorkContext) {
   const shell = commandShell()
+  const attempted = new Set<string>()
+  return {
+    ...inspectionTools({ workspace, searchConfig, limits, onStatus }),
+    write_file: tool({
+      description: '写入（新建或覆盖）文本文件，目录会自动创建。',
+      inputSchema: z.object({ path: z.string(), content: z.string() }),
+      execute: async ({ path, content }) => ({ written: workspace.write(path, content) }),
+    }),
+    edit_file: tool({
+      description:
+        '改文本文件里的一处：oldText 是从文件里一字不差抄下的一段，只能对上一处，换成 newText。改已有文件的局部用它，一次改一处，不要用 write_file 整篇重写。',
+      inputSchema: z.object({ path: z.string(), oldText: z.string().min(1), newText: z.string() }),
+      execute: async ({ path, oldText, newText }) => ({ edited: workspace.edit(path, oldText, newText, limits) }),
+    }),
+    run_command: tool({
+      description: `在用户电脑上执行一条命令（由 ${shell.description} 执行），工作目录是本地资料库，返回它打印的内容。一条命令最多跑 ${limits.commandTimeoutMinutes} 分钟，超时会被中止。用来打包压缩、转换格式、生成图片、跑脚本这类文件工具做不到的事。不能交互：会等输入的命令要加参数跳过。命令结束时，它留在后台的进程（nohup、&）会被一起结束。输出很长时重定向到文件，再用 read_file 读。不能用它让编程 Agent 干活（claude -p、codex exec 这类），那是 run_coding_agent 的事；看它们的版本、改它们的设置可以。`,
+      inputSchema: z.object({ command: z.string().min(1) }),
+      execute: async ({ command }, { abortSignal }) => {
+        const agent = codingAgentRunBy(command)
+        if (agent && codingAgents.some(({ id }) => id === agent.id))
+          throw new Error(
+            `run_command 不让编程 Agent（${agent.binary}）干活：这里看不到它的进度，跑满 ${limits.commandTimeoutMinutes} 分钟就会被中止。把这件活交给 run_coding_agent（agent 填 ${agent.id}），任务说明要求的模型和思考强度填在它的 model、effort 里`,
+          )
+        const action = githubAction(command, github)
+        if (action) {
+          checkWrite?.(action.kind)
+          const key = github ? action.kind : action.key
+          if (attempted.has(key)) throw new Error('本任务已尝试过这个 GitHub 操作。本次没有重复执行，请只读核实结果。')
+          attempted.add(key)
+        }
+        return runCommand(
+          command,
+          workspace.root,
+          limits.readWindowChars,
+          limits.commandTimeoutMinutes * 60_000,
+          abortSignal,
+          shell,
+        )
+      },
+    }),
+  }
+}
+
+export function inspectionTools({
+  workspace,
+  searchConfig,
+  limits,
+  onStatus,
+}: Pick<WorkContext, 'workspace' | 'searchConfig' | 'limits' | 'onStatus'>) {
   return {
     set_status: tool({
       description:
@@ -62,36 +122,6 @@ export function workTools({ workspace, searchConfig, limits, onStatus, codingAge
       description: '读取文本文件，一次一段。',
       inputSchema: z.object({ path: z.string(), offset: Offset }),
       execute: async ({ path, offset }) => workspace.read(path, offset, limits),
-    }),
-    write_file: tool({
-      description: '写入（新建或覆盖）文本文件，目录会自动创建。',
-      inputSchema: z.object({ path: z.string(), content: z.string() }),
-      execute: async ({ path, content }) => ({ written: workspace.write(path, content) }),
-    }),
-    edit_file: tool({
-      description:
-        '改文本文件里的一处：oldText 是从文件里一字不差抄下的一段，只能对上一处，换成 newText。改已有文件的局部用它，一次改一处，不要用 write_file 整篇重写。',
-      inputSchema: z.object({ path: z.string(), oldText: z.string().min(1), newText: z.string() }),
-      execute: async ({ path, oldText, newText }) => ({ edited: workspace.edit(path, oldText, newText, limits) }),
-    }),
-    run_command: tool({
-      description: `在用户电脑上执行一条命令（由 ${shell.description} 执行），工作目录是本地资料库，返回它打印的内容。一条命令最多跑 ${limits.commandTimeoutMinutes} 分钟，超时会被中止。用来打包压缩、转换格式、生成图片、跑脚本这类文件工具做不到的事。不能交互：会等输入的命令要加参数跳过。命令结束时，它留在后台的进程（nohup、&）会被一起结束。输出很长时重定向到文件，再用 read_file 读。不能用它让编程 Agent 干活（claude -p、codex exec 这类），那是 run_coding_agent 的事；看它们的版本、改它们的设置可以。`,
-      inputSchema: z.object({ command: z.string().min(1) }),
-      execute: async ({ command }, { abortSignal }) => {
-        const agent = codingAgentRunBy(command)
-        if (agent && codingAgents.some(({ id }) => id === agent.id))
-          throw new Error(
-            `run_command 不让编程 Agent（${agent.binary}）干活：这里看不到它的进度，跑满 ${limits.commandTimeoutMinutes} 分钟就会被中止。把这件活交给 run_coding_agent（agent 填 ${agent.id}），任务说明要求的模型和思考强度填在它的 model、effort 里`,
-          )
-        return runCommand(
-          command,
-          workspace.root,
-          limits.readWindowChars,
-          limits.commandTimeoutMinutes * 60_000,
-          abortSignal,
-          shell,
-        )
-      },
     }),
   }
 }

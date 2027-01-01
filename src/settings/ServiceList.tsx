@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MODEL_PROTOCOLS, type Service, SERVICES, type ServiceId } from '../../shared/modelServices'
+import { KIMI_PLATFORMS, MODEL_PROTOCOLS, type Service, SERVICES, type ServiceId } from '../../shared/modelServices'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { TextInput } from '../ui/TextInput'
@@ -25,6 +25,7 @@ export function ServiceList({ connected, onPick, onClose }: Props) {
   const services = Object.values(SERVICES).filter((service) => {
     if (service.kind !== 'custom' && connected.includes(service.id)) return false
     if (`${service.name} ${service.id}`.toLowerCase().includes(needle)) return true
+    if (service.id === 'kimi') return hintOf(service).toLowerCase().includes(needle)
     if (service.kind !== 'custom') return false
     return (
       words.customHint.toLowerCase().includes(needle) ||
@@ -95,6 +96,7 @@ export function ServiceList({ connected, onPick, onClose }: Props) {
 function hintOf(service: Service): string {
   switch (service.kind) {
     case 'key':
+      if (service.id === 'kimi') return KIMI_PLATFORMS.map((platform) => platform.name).join(' · ')
       return new URL(service.baseURL).host
     case 'local':
       return strings().models.services.localHint

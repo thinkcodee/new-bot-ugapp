@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { joinSections } from '../shared/debug'
 import type { MiniApp } from '../shared/miniApp'
+import { parseReplyChart } from '../shared/replyChart'
 import type { SidebarState } from '../shared/sidebar'
 import { CLI_TOOLS } from './cliTools'
 import { systemSections, taskSystem, turnNote } from './prompt'
@@ -68,6 +69,16 @@ it('shows chat and task models how to display local images in replies without re
   }
 })
 
+it('shows the chat how to include each chart in a complete top-level block', () => {
+  const system = chatSystem(state, null, bot, [], [], MODELS, false)
+  const examples = [...system.matchAll(/^```nb-chart\n(.+?)\n```$/gms)]
+  expect(examples.map(([, source]) => parseReplyChart(source)?.kind)).toEqual(['range', 'trend', 'layers'])
+})
+
+it('keeps chart syntax out of background task instructions', () => {
+  expect(taskSystem(state, bot, [], [], [], undefined, undefined, false)).not.toContain('nb-chart')
+})
+
 it('keeps the clock and the tasks out of the chat system prompt, which the API caches from its first word on', () => {
   const system = chatSystem(state, null, bot, [], [], MODELS, false)
   expect(system).not.toContain('现在是')
@@ -125,6 +136,7 @@ it('lists the other bots under their sidebar sections, empty ones too, and says 
       { id: 's2', name: '产品部门', collapsed: false },
     ],
     placement: { chief: 's1', lead: 's1' },
+    botOrder: [],
     pinned: [],
     hidden: [],
     archived: [],
@@ -236,8 +248,19 @@ it.each(['chief', 'secretary'])('tells %s which botId to pass for every task', (
 
 it('tells the chat to start a task before saying it has, and never to promise work it started no task for', () => {
   const system = chatSystem(state, null, bot, [], [], MODELS, false)
-  expect(system).toContain('先调用 start_task，拿到 taskId 后再用一句话告诉用户你开了任务')
+  expect(system).toContain('只有本轮为这件事调用的 start_task 返回有效的 taskId，才能用一句话告诉用户任务已创建')
+  expect(system).toContain('不能拿历史任务或其他调用的回执作凭据')
   expect(system).toContain('没调用 start_task 就不要说')
+})
+
+it('tells the chat to distinguish a queued task from one already running', () => {
+  const system = chatSystem(state, null, bot, [], [], MODELS, false)
+  expect(system).toContain('status 为 waiting 时，说明任务已创建、正在排队，不要说已经开始执行')
+})
+
+it('tells the chat to explain a creation failure unless it was corrected successfully', () => {
+  const system = chatSystem(state, null, bot, [], [], MODELS, false)
+  expect(system).toContain('创建失败后，除非已纠正并成功创建该任务，否则要明确告诉用户任务没建成，并说明原因')
 })
 
 it('tells a task it cannot hand work to another bot, and to say in its result who should do what', () => {
@@ -315,4 +338,26 @@ it('asks for a summary with a link to existing report details unless the user re
   expect(chat).toContain('单独一段')
   expect(chat).toContain('##')
   expect(taskSystem(state, bot, [], [], [], undefined, undefined, false)).toContain('明细')
+})
+
+it('keeps execution requests out of ordinary question review and directs the bot to await the decision', () => {
+  const task = { offer: 'approve', title: '发布 1.3.4', botId: 'chief', brief: '合并 PR 并触发构建', sourceSeq: 1 }
+  const note = turnNote(
+    [],
+    5,
+    new Date(),
+    [],
+    [
+      {
+        seq: 2,
+        at: Date.now(),
+        ask: { kind: 'question', question: { question: '现在发版吗？', answers: ['是', '否'], task } },
+      },
+    ],
+  )
+  expect(note).not.toContain('待回答的问题')
+  expect(note).toContain('待确认的任务')
+  expect(note).toContain('[2] 发布 1.3.4')
+  expect(note).not.toContain('合并 PR')
+  expect(chatSystem(state, null, bot, [], [], MODELS, false)).toContain('ask_user.task')
 })

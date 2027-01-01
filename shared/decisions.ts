@@ -1,17 +1,39 @@
 import { z } from 'zod'
 import type { Entry } from './bridge'
+import { readableReply } from './replyChartText'
 import { DutyOffer } from './duty'
 import { isSkillOfferFresh, SkillOffer } from './skill'
 import { strings } from './strings'
+import { TaskEvidence } from './taskEvidence'
 
 export const MAX_ANSWERS = 4
 export const ReplacedQuestions = z.array(z.number().int().positive())
+
+const TASK_OFFER_TTL_MS = 30 * 60_000
+
+export function isTaskOfferFresh(at: number, now: number) {
+  return now >= at && now - at < TASK_OFFER_TTL_MS
+}
+
+export const TaskOffer = z.object({
+  title: z.string().trim().min(1).max(40),
+  brief: z.string().trim().min(1).max(4000),
+  botId: z.string().trim().min(1),
+  sourceSeq: z.number().int().positive(),
+  preflightId: z.string().min(1).optional(),
+  offer: z.string().min(1),
+  flowId: z.string().min(1).optional(),
+  flowUpdatedAt: z.number().optional(),
+  evidence: TaskEvidence.optional(),
+})
+export type TaskOffer = z.infer<typeof TaskOffer>
 
 /** What ask_user records: a question the bot put to the user, and the answers it offers to pick from. */
 const Question = z.object({
   question: z.string(),
   answers: z.array(z.string()).min(1).max(MAX_ANSWERS),
   replaces: ReplacedQuestions.optional(),
+  task: TaskOffer.optional(),
 })
 type Question = z.infer<typeof Question>
 
@@ -47,9 +69,11 @@ export function askFromTool(name: string, output: unknown): Ask | undefined {
 
 /** What a reply to an entry quotes: a message's own text, or the question a bot asked; undefined when it has neither. */
 export function quotedText(entry: Entry, pending: Decision[]): string | undefined {
+  if (entry.kind === 'bot') return readableReply(entry.text)
   const ask = askOf(entry)
   if (ask?.kind !== 'question') return 'text' in entry ? entry.text : undefined
-  if (!pending.some(({ seq }) => seq === entry.seq)) throw new Error(strings().harness.askNotWaiting)
+  if (ask.question.task || !pending.some(({ seq }) => seq === entry.seq))
+    throw new Error(strings().harness.askNotWaiting)
   return ask.question.question
 }
 
@@ -62,7 +86,9 @@ export interface Decision {
 
 export function matchingQuestions(pending: Decision[], text: string) {
   const answer = text.trim()
-  return pending.filter(({ ask }) => ask.kind === 'question' && ask.question.answers.includes(answer))
+  return pending.filter(
+    ({ ask }) => ask.kind === 'question' && !ask.question.task && ask.question.answers.includes(answer),
+  )
 }
 
 /** A typed option settles one question, recorded as the same quote as clicking it. */
@@ -85,6 +111,15 @@ export function pendingDecisions(entries: Entry[], now: number): Decision[] {
   return asks.filter((decision) => status(decision) === 'pending').sort((a, b) => a.seq - b.seq)
 }
 
+export function restorableQuestions(entries: Entry[], now: number) {
+  const ignored = new Set(entries.flatMap((entry) => (entry.kind === 'ask-ignored' ? [entry.ask] : [])))
+  if (!ignored.size) return []
+  const visible = entries.filter((entry) => entry.kind !== 'ask-ignored')
+  return pendingDecisions(visible, now).filter(
+    ({ ask, seq }) => ask.kind === 'question' && !ask.question.task && ignored.has(seq),
+  )
+}
+
 export function chatOffer(entries: Entry[], offerId: string, now: number) {
   const { asks, status } = decisionsIn(entries, now)
   const card = asks.find(({ ask }) => ask.kind !== 'question' && ask.offer.offer === offerId)
@@ -94,7 +129,7 @@ export function chatOffer(entries: Entry[], offerId: string, now: number) {
 export function decisionsIn(entries: Entry[], now: number) {
   const answered = new Set<string>()
   const ignored = new Set<number>()
-  const closed = new Set<number>()
+  const closed = new Map<number, Extract<Entry, { kind: 'ask-ignored' }>['taskDecision']>()
   const replied = new Set<number>()
   const replaced = new Set<number>()
   const latestDutyCard = new Map<string, number>()
@@ -109,7 +144,7 @@ export function decisionsIn(entries: Entry[], now: number) {
         break
       case 'ask-ignored':
         if (entry.ask >= entry.seq) break
-        if (entry.isAutomatic) closed.add(entry.ask)
+        if (entry.isAutomatic) closed.set(entry.ask, entry.taskDecision)
         else ignored.add(entry.ask)
         break
       case 'user':
@@ -143,12 +178,13 @@ export function decisionsIn(entries: Entry[], now: number) {
       case 'skill':
         return isSkillOfferFresh(at, now) ? 'pending' : 'expired'
       case 'question':
-        if (seq <= lastLegacyReply || replied.has(seq)) return 'answered'
+        if (!ask.question.task && (seq <= lastLegacyReply || replied.has(seq))) return 'answered'
         if (replaced.has(seq)) return 'replaced'
-        return closed.has(seq) ? 'closed' : 'pending'
+        if (closed.has(seq)) return 'closed'
+        return ask.question.task && !isTaskOfferFresh(at, now) ? 'expired' : 'pending'
       default:
         return ask satisfies never
     }
   }
-  return { asks, status }
+  return { asks, status, taskDecision: (seq: number) => closed.get(seq) }
 }

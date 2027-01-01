@@ -13,11 +13,11 @@ export interface LongPress {
 }
 
 export function useLongPress(onLongPress?: (press: LongPress) => void) {
-  const [press, setPress] = useState<LongPress | null>(null)
+  const [press, setPress] = useState<(LongPress & { isHeld: boolean }) | null>(null)
   const wasButtonHeld = useRef(false)
   useAutoDismiss(press?.timeStamp, LONG_PRESS_MS, () => {
-    setPress(null)
-    if (!press || !onLongPress) return
+    if (!press || !onLongPress) return setPress(null)
+    setPress({ ...press, isHeld: true })
     wasButtonHeld.current = press.element instanceof HTMLButtonElement
     window.getSelection()?.removeAllRanges()
     onLongPress(press)
@@ -25,7 +25,8 @@ export function useLongPress(onLongPress?: (press: LongPress) => void) {
   const cancel = () => setPress(null)
 
   return {
-    isPressing: press !== null,
+    isPressing: press?.isHeld === false,
+    isHeld: press?.isHeld === true,
     handlers: {
       onPointerDown(event: PointerEvent<HTMLElement>) {
         wasButtonHeld.current = false
@@ -34,6 +35,7 @@ export function useLongPress(onLongPress?: (press: LongPress) => void) {
         const control = event.target instanceof Element && event.target.closest('a, button')
         if (!onLongPress || event.button !== 0 || isElsewhere || (control && control !== event.currentTarget)) return
         setPress({
+          isHeld: false,
           element: event.currentTarget,
           pointerId: event.pointerId,
           x: event.clientX,
@@ -42,7 +44,8 @@ export function useLongPress(onLongPress?: (press: LongPress) => void) {
         })
       },
       onPointerMove(event: PointerEvent) {
-        if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE_TOLERANCE_PX) cancel()
+        if (press && !press.isHeld && Math.hypot(event.clientX - press.x, event.clientY - press.y) > MOVE_TOLERANCE_PX)
+          cancel()
       },
       onPointerUp: cancel,
       onPointerLeave: cancel,

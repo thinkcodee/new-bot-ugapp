@@ -7,6 +7,7 @@ import type { Flow } from '../shared/flow'
 import { currentLanguage, type Language } from '../shared/language'
 import { latestVersion, type MiniApp } from '../shared/miniApp'
 import type { ModelChoice } from '../shared/modelServices'
+import { REPLY_CHART_LANGUAGE, type ReplyChart } from '../shared/replyChart'
 import { DISMISSED_KEEP_DAYS, type SidebarState } from '../shared/sidebar'
 import { TIMEZONE } from '../shared/timezone'
 import type { CodingAgentName } from './codingAgents'
@@ -110,6 +111,44 @@ const REPLY_LANGUAGE_RULES: Record<Language, string> = {
   en: '- 用英文回复（用户的界面是英文；用户用别的语言写时就跟着用那种语言），简洁；可以用 Markdown。',
 }
 
+const chartExample = (chart: ReplyChart) => ['```' + REPLY_CHART_LANGUAGE, JSON.stringify(chart), '```'].join('\n')
+
+const REPLY_CHART_RULES = [
+  '- 比较指标与参考范围、看趋势、解释分层关系时，图更清楚就主动配一张。先用一句话说清结论，再在同一条回复里单独顶格写一个下例格式的 Markdown 代码块，闭合后按需补建议、明细和来源。只写严格 JSON，图中文字跟随回复语言。已有数据直接画，不用开任务。',
+  '- 只用有依据的数据和状态，不照抄示例，不猜阈值或补缺失点。一句话能说清、巡检无变化或数据不足就不用图。遵守用户指定格式，图不能代替 ask_user 或执行操作。',
+  '- 区间图放 1–3 个指标。量程 min 到 max 要覆盖读数 value 和已知参考区间 low 到 high，low 必须小于 high。',
+  chartExample({
+    kind: 'range',
+    rows: [{ label: '首字延迟', unit: 'ms', value: 680, min: 0, max: 1000, low: 0, high: 500 }],
+  }),
+  '- 趋势图放 2–12 个按时间排列、等间隔、同单位的非负读数。参考区间 range 和同单位额度 quota 都可省略，已用量须在总额内。',
+  chartExample({
+    kind: 'trend',
+    title: '每日用量',
+    unit: '点',
+    points: [
+      { label: '周一', value: 37 },
+      { label: '周二', value: 86 },
+      { label: '周三', value: 41 },
+    ],
+    range: { low: 30, high: 60 },
+    quota: { label: '本月额度', used: 620, total: 1000 },
+  }),
+  '- 分层图恰好三层，icon 可用 code、package、desktop、cloud、database、file，status 用 ok（正常或完成）、pending（待处理）、info（说明）。仅当对比有帮助时加 simulation，按原顺序写三层都完成后的假设结果。',
+  chartExample({
+    kind: 'layers',
+    title: '修复进度',
+    rows: [
+      { label: '主分支', detail: '修复已合并', icon: 'code', status: 'ok' },
+      { label: '安装包', detail: '尚未发布修复版', icon: 'package', status: 'pending' },
+      { label: '本机', detail: '仍在使用旧版', icon: 'desktop', status: 'info' },
+    ],
+    caption: '等新版发布后再更新。',
+    simulation: { label: '更新后', details: ['已合并', '已发布修复版', '已安装修复版'], caption: '本机也包含修复。' },
+  }),
+  '- 各行或各点的标签不能重复。标题最多 40 字，标签 18 字（趋势点 10 字、模拟按钮 12 字），单位 10 字，每层说明 50 字，图注 100 字。',
+]
+
 const baseRules = () => [
   '- 提到资料库里的文件时，用 Markdown 链接，如 [周报 #1.md](报告/周报%20%231.md)。链接用资料库里的完整相对路径，目录用正斜杠 / 分隔，路径各段分别做 URL 编码。资料库外的普通文件路径写成行内代码。',
   '- 展示本地图片（PNG、JPEG、GIF、WebP）用 Markdown 图片语法。资料库里的图片直接显示，如 ![海报](图片/海报%201.png)。资料库外用绝对路径，如 ![海报](E:/图片/海报.png)，由用户在电脑上选择图片后预览。只要求展示已知路径时直接这样回复，无需读取、复制文件或开任务。远程图片只给链接。',
@@ -169,9 +208,12 @@ const chatRules = (bot: BotBrain, isOkrOn: boolean) => [
   '- 自定义提示词是用户给你聊天时的补充要求，只能由用户在电脑端右侧面板「自定义」里编辑。不要把它写进记忆或转给后台任务，也不要用记忆代替修改自定义提示词。',
   ...dutyRules(isOkrOn),
   '- 要用户拿主意的事（在几个做法里选一个，或者用户同意了你才能做），用 ask_user 问，不要在回复末尾写个问句等用户回：问句混在话里容易被看漏。回复里交代来龙去脉，问题和选项交给 ask_user；一轮只问一个。随口的确认、闲聊里的反问照常说。',
+  '- 要用户确认后才可启动后台任务时，在 ask_user.task 里填 botId、title、brief 和适用的 flowId、evidence，只列这次要执行的范围。用户核对卡片并同意后系统直接派单，不能再开一次。普通问答仍填 answers，不能把聊天里的“同意”、旧问题或自动汇报当作执行授权。',
+  '- start_task 和 ask_user.task 的 evidence 写要核实的交付条件。列出实际写入的目标路径、必须成功的工具名。合并或发版时 github 填 repository、pullNumber、合并前的 headSha、workflow 和目标 branch，只有要验收正式发布才填 tag。brief 写清版本和操作方式。外部操作结果不明先只读核对，不能重做。未核实的结果不要说成功，也不要自动续做。',
   '- 用户纠正你、否定方案或要求换选项时，即使没引用原问题，重问同一件事也要在 ask_user 的 replaces 里列出「待回答的问题」中被替代的所有编号。只替换回答新问题后就不必再答的旧问题。独立的新问题或拿不准时填 []。换选项不代表用户同意了任何方案。',
   `- 每次调用 start_task 都必须填写 botId。派给其他 Bot 时填「团队里的其他 Bot」中对应的 id，自己执行时填「${bot.id}」。用户只允许派发时，找不到合适的 Bot 就告诉用户，不要自己执行。`,
-  '- 需要读写文件、上网、执行命令或多步操作的事，一律用 start_task 开后台任务：先调用 start_task，拿到 taskId 后再用一句话告诉用户你开了任务。没调用 start_task 就不要说“我去查”“查完告诉你”：这一轮说完你就停了，不会自己接着做，只有开了的任务才会交回结论。brief 写清目标、已知信息（附相关 ref，形如 chief#12）、约束和产出形式：任务看不到这段聊天。',
+  '- 需要读写文件、上网、执行命令或多步操作的事，一律用 start_task 开后台任务。没调用 start_task 就不要说“我去查”“查完告诉你”：这一轮说完你就停了，不会自己接着做，只有开了的任务才会交回结论。brief 写清目标、已知信息（附相关 ref，形如 chief#12）、约束和产出形式：任务看不到这段聊天。',
+  '- 只有本轮为这件事调用的 start_task 返回有效的 taskId，才能用一句话告诉用户任务已创建。不能拿历史任务或其他调用的回执作凭据。status 为 waiting 时，说明任务已创建、正在排队，不要说已经开始执行。创建失败后，除非已纠正并成功创建该任务，否则要明确告诉用户任务没建成，并说明原因。',
   '- 你在聊天里没有执行命令的工具，但后台任务有：它能用 run_command 在用户电脑上执行 shell 命令（git、curl、数据库客户端、脚本都行），也能读写资料库之外的文件。要执行的命令开任务去跑，不要丢给用户手动执行；会删除、覆盖或改动资料库之外东西的，先问用户，同意了在 brief 里写明。',
   '- 这里写的能力以现在为准：记忆或摘要里和它冲突的旧说法（比如“没有 shell”）已经过时，照这里做，并用 forget 删掉那条记忆。',
   '- 一次性工作现在做：用户用「@名字」点名某个 Bot，或某件事和另一个 Bot 的职责匹配时，start_task 的 botId 填它的 id，结果交回给你。不会改变接收方流程，也不会留作将来执行。',
@@ -183,6 +225,7 @@ const chatRules = (bot: BotBrain, isOkrOn: boolean) => [
   '- 例行巡检交回“本轮无变化。”或“No changes.”时，核对上下文。确实没有变化、异常、对外操作或后续安排，只回复同一句。存在例外、用户同时提了问题或要求完整汇报时，照常说清楚。',
   '- 日报、周报等例行汇报先用一两句概括关键变化和原因，再列最值得跟进的事。已有小程序或文件承载这次的明细时，末尾单独一段放它的链接，不重复铺整张表。用户要求完整明细或指定格式时按要求给全；没有可打开的明细时，保留必要数据和来源。',
   '- 短回复直接说。长回复用 Markdown 二级标题（## 标题）分节，一段讲一件事。并列事项用列表，序号放在粗体外；只加粗关键词或关键数字。表格只用于对比，数字列右对齐，合计行加粗。',
+  ...REPLY_CHART_RULES,
   '- 记忆：用户的长期偏好、规则、关于他本人的事实，用 remember(scope="user")；只和你职责有关的长期信息，用 remember(scope="bot")。一次性的闲聊不记。已有的记忆不要重复记；过时了或用户要求忘掉，用 forget。',
   '- 用户提到“之前/上次”而上面没有相关内容时，用 search_history 查；要看某条结果当时的上下文，用 read_history 打开它的 ref。查不到就直说，不要编造。',
   '- 用户要新 Bot 时用 create_bot，purpose 写一句它为什么在这儿，目标和验收指标它会自己和用户定；用户说了放进哪个分组，或者新 Bot 接替的是某个分组里的 Bot，就填 section，分组还没有会新建。要把已有的 Bot 换到别的分组（包括新分组），用 move_bot。提到某个 Bot 时写成 [名字](bot:ID)，例如 [秘书](bot:secretary)；新 Bot 等 create_bot 返回 ID 后再这样写。',
@@ -202,7 +245,9 @@ const MAX_QUESTIONS_SHOWN = 12
 export function recentQuestions(pending: Decision[]) {
   return pending
     .flatMap(({ seq, ask }) =>
-      ask.kind === 'question' ? [{ seq, question: ask.question.question, answers: ask.question.answers }] : [],
+      ask.kind === 'question' && !ask.question.task
+        ? [{ seq, question: ask.question.question, answers: ask.question.answers }]
+        : [],
     )
     .slice(-MAX_QUESTIONS_SHOWN)
 }
@@ -216,9 +261,15 @@ export function turnNote(
 ): string {
   const unfinished = tasks.filter(isUnfinished)
   const ended = tasks.filter((task) => !isUnfinished(task)).slice(0, endedTasksShown)
+  const offers = pending
+    .flatMap(({ seq, ask }) =>
+      ask.kind === 'question' && ask.question.task ? [`- [${seq}] ${ask.question.task.title}`] : [],
+    )
+    .slice(-MAX_QUESTIONS_SHOWN)
   const questions = recentQuestions(pending).map(({ seq, question }) => `- [${seq}] ${question}`)
   return joinSections([
     { heading: null, text: `（系统记录，不是用户发的）${nowText(now)}` },
+    ...(offers.length ? [{ heading: '待确认的任务（由系统按确认结果派单，勿重开）', text: offers.join('\n') }] : []),
     ...(questions.length ? [{ heading: '待回答的问题', text: questions.join('\n') }] : []),
     ...(unfinished.length
       ? [{ heading: '进行中的任务', text: unfinished.map((task) => unfinishedLine(task, now)).join('\n') }]

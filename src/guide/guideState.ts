@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { type Bot, botCreatedAt, MAIN_BOT_ID } from '../../shared/bot'
 import { strings } from '../../shared/strings'
-import { PanelTab } from '../bot/BotPanel'
+import { PANEL_TABS, type PanelTab } from '../panelTab'
 
 export const GUIDE_TASKS = ['hello', 'island', 'hire', 'section', 'routine', 'panel', 'usage'] as const
 export type GuideTask = (typeof GUIDE_TASKS)[number]
@@ -15,8 +15,6 @@ export const TASK_SECONDS: Record<GuideTask, number> = {
   panel: 20,
   usage: 10,
 }
-
-const PANEL_TABS = PanelTab.unwrap().options
 
 const Fields = z.object({
   startedAt: z.number().catch(() => Date.now()),

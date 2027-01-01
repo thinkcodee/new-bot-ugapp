@@ -28,7 +28,7 @@ interface Props {
   skills: SkillView[] // what it can use
   skill: SkillKey // the one to show first
   onFill: (text: string) => void // closes the dialog and puts the text in the bot's message box
-  onReveal?: (skill: SkillKey) => Promise<void> // shows its folder in Finder; absent where there is no Finder
+  onReveal: (skill: SkillKey) => Promise<void>
   onClose: () => void
 }
 
@@ -52,12 +52,10 @@ export function SkillDialog({ bot, bots, skills, skill, onFill, onReveal, onClos
     setShownKey(next)
     setIsListShown(false)
   }
-  const remove =
-    manager &&
-    (async () => {
-      await manager.removeSkills(shown.botId, [shown.name])
-      if (skills.length === 1) onClose()
-    })
+  const remove = async () => {
+    await manager.removeSkills(shown.botId, [shown.name])
+    if (skills.length === 1) onClose()
+  }
   const views = [
     { id: 'about', label: words.detail.about },
     { id: 'files', label: `${words.files.list} ${shown.fileCount}` },
@@ -86,15 +84,13 @@ export function SkillDialog({ bot, bots, skills, skill, onFill, onReveal, onClos
               {revealFailure}
             </span>
           )}
-          {onReveal && (
-            <IconButton
-              icon="folder"
-              label={words.files.reveal}
-              onClick={() =>
-                onReveal(key).catch((error) => flashRevealFailure(words.files.failed(ipcErrorMessage(error))))
-              }
-            />
-          )}
+          <IconButton
+            icon="folder"
+            label={words.files.reveal}
+            onClick={() =>
+              onReveal(key).catch((error) => flashRevealFailure(words.files.failed(ipcErrorMessage(error))))
+            }
+          />
         </span>
       }
       actions={

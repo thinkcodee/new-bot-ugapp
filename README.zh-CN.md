@@ -113,4 +113,4 @@ BUILD=1 ./ugnas/scripts/build.sh
 
 - 基于 [Zhu Kunpeng 的 NewBot](https://github.com/zhukunpenglinyutong/new-bot) 移植，上游同步版本见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)。
 - 绿联 UPK 规范与 `ugcli` 参考[绿联云应用开发者文档](https://developer.ugnas.com/cn/doc/backend/quick-start/prepare)。
-- 许可条款见 [LICENSE](LICENSE)（NewBot Community License 1.0）：个人使用、内部部署与内部定制免费；以产品或服务形式对外提供需先取得[书面商业授权](COMMERCIAL.md)。商标说明见 [TRADEMARKS.md](TRADEMARKS.md)，第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，许可条款详解见[中文说明](docs/licenseGuide.zh-CN.md)与[英文说明](docs/licenseGuide.md)。
+- 许可条款见 [LICENSE](LICENSE)（NewBot Community License 1.0）：个人使用、内部部署与内部定制免费；以产品或服务形式对外提供需先取得[书面商业授权](COMMERCIAL.md)。商标说明见 [TRADEMARKS.md](TRADEMARKS.md)，第三方声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，联网与数据保留见[隐私说明](PRIVACY.zh-CN.md)，安全问题请[私密报告](SECURITY.md)，许可条款详解见[中文说明](docs/licenseGuide.zh-CN.md)与[英文说明](docs/licenseGuide.md)。

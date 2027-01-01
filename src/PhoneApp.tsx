@@ -3,16 +3,18 @@ import { useReducer, useState, useSyncExternalStore } from 'react'
 import { BotId, MAIN_BOT_ID } from '../shared/bot'
 import type { AppBridge } from '../shared/bridge'
 import { latestVersion, type MiniApp } from '../shared/miniApp'
-import type { ModelServicesView } from '../shared/modelServices'
 import type { SidebarState } from '../shared/sidebar'
+import type { ModelServicesView } from '../shared/modelServices'
 import { AbilityDialog, type OpenedAbility, openedSkill } from './bot/AbilityDialog'
 import type { DutyPage } from './bot/DutyDialog'
 import { BotPanel } from './bot/BotPanel'
 import { BotActivityContext, useBotActivities } from './bot/botActivity'
+import { CustomTab } from './bot/CustomTab'
 import { usePanelNav } from './bot/usePanelNav'
 import { ChatView } from './chat/ChatView'
-import { createDrafts, fillWith } from './chat/drafts'
+import { createDrafts, fillWith, suggest } from './chat/drafts'
 import { useIslandNotices } from './island/useIslandNotices'
+import { useLibraryFile } from './library/useLibraryFile'
 import { MiniAppHost } from './miniApp/MiniAppHost'
 import { deleteMiniApp, EMPTY_RUNS, miniAppRuns, rectOf } from './miniApp/miniAppRuns'
 import { NavigationContext, type TaskRef } from './NavigationContext'
@@ -22,15 +24,17 @@ import { ConnectionBanner } from './remote/ConnectionBanner'
 import { PhoneSheet } from './remote/PhoneSheet'
 import { PhoneTitle } from './remote/PhoneTitle'
 import { RemovedPage } from './remote/RemovedPage'
-import type { ConnectionStore } from './remote/remoteBridge'
+import type { ConnectionStore } from './ugnas/ugnasWire'
 import { ReplyNotice } from './remote/ReplyNotice'
 import { PhoneBotList } from './sidebar/PhoneBotList'
 import { PhoneModelSettings } from './ugnas/PhoneModelSettings'
 import { SkillFilesDialog, type SkillFilesTarget } from './skills/SkillFilesDialog'
 import { SkillsContext } from './skills/SkillsContext'
-import { createBot, renameBot } from './sidebar/sidebarState'
-import { IconButton } from './ui/IconButton'
+import { useSkillUpload } from './skills/useSkillUpload'
+import { createPromptDrafts } from './bot/promptDrafts'
+import { createBot, renameBot, setBotAvatar, setBotLook, setBotOutfit } from './sidebar/sidebarState'
 import { Icon } from './ui/Icon'
+import { IconButton } from './ui/IconButton'
 import { useDocumentTheme } from './ui/useDocumentTheme'
 import { usePersistentState } from './ui/usePersistentState'
 import { useReadOnMount } from './ui/useReadOnMount'
@@ -52,22 +56,23 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
   const [sidebar, setSidebar] = useState(initialSidebar)
   const [openId, setOpenId] = usePersistentState('phoneBotId', OpenBotId)
   const [isPanelOpen, setIsPanelOpen] = useState(false)
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [services, setServices] = useState<ModelServicesView | null>(null)
   const panelNav = usePanelNav(() => setIsPanelOpen(true))
   const [skillFiles, setSkillFiles] = useState<SkillFilesTarget | null>(null)
   const [ability, setAbility] = useState<OpenedAbility | null>(null)
   const [unread, setUnread] = useState<Record<string, number>>({})
-  const [drafts] = useState(createDrafts)
-  const [runs, dispatchRuns] = useReducer(miniAppRuns, EMPTY_RUNS)
-  const status = useSyncExternalStore(connection.subscribe, connection.get)
-  useDocumentTheme(PREFERENCES)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [services, setServices] = useState<ModelServicesView | null>(null)
   // 模型服务在手机上也能配：没有它助手不能回复，所以这里读一次，未配置时提示去设置
   useReadOnMount(
     () => bridge.getModelServices(),
     setServices,
     () => {},
   )
+  const [drafts] = useState(createDrafts)
+  const [promptDrafts] = useState(createPromptDrafts)
+  const [runs, dispatchRuns] = useReducer(miniAppRuns, EMPTY_RUNS)
+  const status = useSyncExternalStore(connection.subscribe, connection.get)
+  useDocumentTheme(PREFERENCES)
   const activity = useBotActivities()
   const notices = useIslandNotices()
   const bot = sidebar.bots.find((candidate) => candidate.id === openId)
@@ -116,6 +121,10 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
   })
   const thread = harness.thread(shownId)
   const thumbUrl = (app: MiniApp) => bridge.miniAppUrl(shownId, app.id, latestVersion(app).version, app.dataAt)
+  const library = useLibraryFile(bridge, shownId, thread.panel.library, harness.loadLibrary)
+  const skillUpload = useSkillUpload(shownId, bridge)
+  const answerDuty = (offer: string, isAccepted: boolean, isReviewOn: boolean) =>
+    bridge.answerDutyOffer(shownId, offer, isAccepted, isReviewOn)
   const openMiniApp = (miniAppId: string, from: Element) => {
     if (!bot) return
     setIsPanelOpen(false)
@@ -147,10 +156,8 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
     <MotionConfig reducedMotion="user">
       <BotActivityContext value={activity.activities}>
         <NavigationContext value={navigation}>
-          <TasksContext
-            value={{ ...harness.tasks, amend: undefined, collaborations: undefined, answerCollaboration: undefined }}
-          >
-            <SkillsContext value={{ reader: bridge }}>
+          <TasksContext value={{ ...harness.tasks, collaborations: undefined, answerCollaboration: undefined }}>
+            <SkillsContext value={{ reader: bridge, manager: bridge, upload: skillUpload }}>
               <div data-list={!bot || undefined} className="flex h-dvh flex-col overflow-hidden data-list:bg-side">
                 {status === 'offline' && <ConnectionBanner />}
                 {bot ? (
@@ -163,7 +170,7 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                       bubbleColor={PREFERENCES.accent === 'bot' ? bot.color : undefined}
                       sendKey={PREFERENCES.sendKey}
                       attachmentUrl={bridge.attachmentUrl}
-                      onOpenFile={(path) => harness.openLibraryItem(bot.id, path)}
+                      onOpenFile={(path) => library.open(path)}
                       onSend={(text, files, quoteSeq, onFailure) =>
                         harness.send(bot.id, text, files, quoteSeq, viewing?.id ?? null, onFailure)
                       }
@@ -173,11 +180,21 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                       viewing={viewing}
                       drafts={drafts}
                       island={(decisions) => (
-                        <PhoneTitle bot={bot} bots={sidebar.bots} thread={thread} decisions={decisions} />
+                        <PhoneTitle
+                          bot={bot}
+                          bots={sidebar.bots}
+                          thread={thread}
+                          decisions={decisions}
+                          onAnswerDuty={answerDuty}
+                        />
                       )}
                       isPanelOpen={false}
                       onTogglePanel={() => setIsPanelOpen(true)}
                       onIgnoreAsk={(seq, isIgnored) => harness.ignoreAsk(bot.id, seq, isIgnored)}
+                      onUploadSkill={(kind) => {
+                        panelNav.openSkills()
+                        void skillUpload.pick(kind)
+                      }}
                     />
                     <IconButton
                       icon="arrowLeft"
@@ -211,19 +228,25 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
               </div>
               <AnimatePresence>
                 {bot && isPanelOpen && (
-                  <PhoneSheet
-                    title={strings().remote.panelTitle(bot.name)}
-                    isBehind={ability !== null}
-                    onClose={() => setIsPanelOpen(false)}
-                  >
+                  <PhoneSheet title={strings().remote.panelTitle(bot.name)} onClose={() => setIsPanelOpen(false)}>
                     <BotPanel
                       bot={bot}
                       bots={sidebar.bots}
                       thread={thread}
+                      customTab={
+                        <CustomTab
+                          bot={bot}
+                          thread={thread}
+                          bridge={bridge}
+                          onSuggest={(texts) => drafts.edit(bot.id, suggest(texts))}
+                          promptDrafts={promptDrafts}
+                        />
+                      }
                       onPlanDuty={(text) => {
                         setIsPanelOpen(false)
                         harness.send(bot.id, text, [], null, null)
                       }}
+                      onAnswerDuty={answerDuty}
                       tab={panelNav.tab}
                       task={panelNav.task}
                       ability={panelNav.ability}
@@ -237,9 +260,23 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                       onToggleRoutine={(routineId, isEnabled) =>
                         harness.setRoutineEnabled(bot.id, routineId, isEnabled)
                       }
-                      onOpenLibraryItem={(path) => harness.openLibraryItem(bot.id, path)}
+                      onOpenLibraryItem={(path) => library.open(path)}
+                      onRename={(name) => setSidebar((state) => renameBot(state, bot.id, name))}
+                      onPickLook={(look) => setSidebar((state) => setBotLook(state, bot.id, look))}
+                      onPickAvatar={(avatar) => setSidebar((state) => setBotAvatar(state, bot.id, avatar))}
+                      onPickOutfit={(outfit) => setSidebar((state) => setBotOutfit(state, bot.id, outfit))}
                     />
                   </PhoneSheet>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {isSettingsOpen && services && (
+                  <PhoneModelSettings
+                    bridge={bridge}
+                    services={services}
+                    onServicesChange={setServices}
+                    onClose={() => setIsSettingsOpen(false)}
+                  />
                 )}
               </AnimatePresence>
               <AnimatePresence>
@@ -254,7 +291,9 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                     bots={sidebar.bots}
                     panelOf={(id) => harness.thread(id).panel}
                     isOkrOn={harness.isOkrOn}
+                    onReview={(botId, isOn) => harness.setDutyReview(botId, isOn)}
                     onFill={fill}
+                    onReveal={(skill) => bridge.revealSkill(skill.botId, skill.name)}
                     onClose={() => setAbility(null)}
                   />
                 )}
@@ -277,16 +316,6 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                 onOpen={openBot}
                 onDismiss={notices.dismiss}
               />
-              <AnimatePresence>
-                {isSettingsOpen && services && (
-                  <PhoneModelSettings
-                    bridge={bridge}
-                    services={services}
-                    onServicesChange={setServices}
-                    onClose={() => setIsSettingsOpen(false)}
-                  />
-                )}
-              </AnimatePresence>
             </SkillsContext>
           </TasksContext>
         </NavigationContext>

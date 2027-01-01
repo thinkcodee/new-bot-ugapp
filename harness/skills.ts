@@ -60,23 +60,23 @@ export function createSkills({ dir, store, emit }: SkillsOptions) {
   }
 
   /** Reads and checks the skills in a folder or archive the user picked in `botId`'s panel: one card, answered there. */
-  function upload(botId: string, picked: string): SkillOffer {
+  async function upload(botId: string, picked: string): Promise<SkillOffer> {
     if (!store.get().bots[botId]) throw new Error(strings().harness.unknownBot(botId))
-    return offerOf(null, botId, pickedSkills(picked))
+    return offerOf(null, botId, await pickedSkills(picked))
   }
 
   /**
    * One card for the skills found. Among several, the ones that cannot be installed are listed on it with the reason,
    * internal ones are left out, and of two with one name the first is kept; a single one that cannot be installed throws.
    */
-  function offerOf(chatBotId: string | null, botId: string, found: FoundSkill[]): SkillOffer {
+  async function offerOf(chatBotId: string | null, botId: string, found: FoundSkill[]): Promise<SkillOffer> {
     const words = strings().harness.skills
     if (found.length > MAX_SKILLS) throw new Error(words.tooManySkills(found.length, MAX_SKILLS))
     const packages: Offer['packages'] = []
     const skipped: SkillOffer['skipped'] = []
     for (const each of found) {
       try {
-        const fetched = each.read()
+        const fetched = await each.read()
         const { isInternal, ...checked } = checkPackage(fetched.files, each.folderName)
         if ((isInternal && found.length > 1) || packages.some(({ skill }) => skill.name === checked.name)) continue
         const known = skillsOf(botId).find((skill) => skill.name === checked.name)
@@ -88,6 +88,7 @@ export function createSkills({ dir, store, emit }: SkillsOptions) {
       }
     }
     if (!packages.length) throw new Error(skipped.length ? words.noneInstallable(skipped) : words.noSkill)
+    if (!store.get().bots[botId]) throw new Error(strings().harness.unknownBot(botId))
     const view: SkillOffer = { offer: newId('k'), botId, skills: packages.map(({ skill }) => skill), skipped }
     const now = Date.now()
     for (const [id, waiting] of offers) if (!isSkillOfferFresh(waiting.at, now)) offers.delete(id)
@@ -164,46 +165,51 @@ export function createSkills({ dir, store, emit }: SkillsOptions) {
   }
 
   /** The files of an installed skill or of one a card offers, SKILL.md first. */
-  function files(ref: SkillRef): SkillFileView[] {
-    return [...contentsOf(ref)]
-      .map(([file, read]) => ({ path: file, bytes: read().length, isScript: isScript(file) }))
-      .sort(bySkillFileOrder)
+  async function files(ref: SkillRef): Promise<SkillFileView[]> {
+    const listed: SkillFileView[] = []
+    for (const [file, contents] of await contentsOf(ref)) {
+      const bytes = typeof contents === 'string' ? (await fs.promises.stat(contents)).size : contents.length
+      listed.push({ path: file, bytes, isScript: isScript(file) })
+    }
+    return listed.sort(bySkillFileOrder)
   }
 
   /** One file's text for the files dialog; null when it is not text or too big to show. */
-  function file(ref: SkillRef, filePath: string): string | null {
-    const read = contentsOf(ref).get(filePath)
-    if (!read) throw new Error(strings().harness.skills.fileGone(filePath))
-    const data = read()
+  async function file(ref: SkillRef, filePath: string): Promise<string | null> {
+    const contents = (await contentsOf(ref)).get(filePath)
+    if (contents === undefined) throw new Error(strings().harness.skills.fileGone(filePath))
+    const data = typeof contents === 'string' ? await fs.promises.readFile(contents) : contents
     if (data.length > MAX_TEXT_BYTES || data.subarray(0, 8000).includes(0)) return null
     return data.toString('utf8')
   }
 
-  /** The files by path, each read only when asked for: the dialog lists a folder without loading every file. */
-  function contentsOf(ref: SkillRef): Map<string, () => Buffer> {
+  /** Offers hold bytes in memory. Installed skills only need file paths until a file is opened. */
+  async function contentsOf(ref: SkillRef): Promise<ReadonlyMap<string, string | Buffer>> {
     if (ref.kind === 'offer') {
       const found = offers.get(ref.offer)?.packages.find(({ skill }) => skill.name === ref.name)
       if (!found) throw new Error(strings().harness.skills.offerGone)
-      return new Map([...found.files].map(([file, data]) => [file, () => data]))
+      return found.files
     }
-    if (!skillsOf(ref.botId).some((skill) => skill.name === ref.name))
-      throw new Error(strings().harness.skills.notFound(ref.name))
-    const root = folderOf(ref.botId, ref.name)
-    return new Map(filesIn(root).map((file) => [file, () => fs.readFileSync(path.join(root, file))]))
+    const root = folder(ref.botId, ref.name)
+    const paths = await filesIn(root)
+    return new Map(paths.map((file) => [file, path.join(root, file)]))
   }
 
   /**
    * use_skill: SKILL.md's instructions and where its files are, for a task of `taskBotId`. A bot opens its own skills;
    * the main bot opens anyone's, as <bot id>/<name>.
    */
-  function use(taskBotId: string, wanted: string) {
+  async function use(taskBotId: string, wanted: string) {
     const { owner, skill } = resolve(taskBotId, wanted)
     const folder = folderOf(owner, skill.name)
     const skillFile = path.join(folder, SKILL_FILE)
-    if (!fs.existsSync(skillFile)) throw new Error(`技能 ${skill.name} 的文件不见了：请用户重新装一次`)
-    const body = skillBody(fs.readFileSync(skillFile, 'utf8'))
+    const instructions = await fs.promises.readFile(skillFile, 'utf8').catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') throw new Error(`技能 ${skill.name} 的文件不见了：请用户重新装一次`)
+      throw error
+    })
+    const body = skillBody(instructions)
     const isLong = body.length > MAX_INSTRUCTIONS_CHARS
-    const listed = filesIn(folder)
+    const listed = await filesIn(folder)
     return {
       used: `${owner}/${skill.name}`,
       folder,

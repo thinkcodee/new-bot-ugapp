@@ -95,6 +95,8 @@ export const GAP_MS = 20 * 60_000 // a time divider appears after this much sile
 /** Transcript entries → messages, with time dividers between bursts. */
 function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number): Message[] {
   let last = 0
+  let hasMobileNotice = false
+  const mobileNotice = (): Message => ({ kind: 'note', text: strings().chat.messages.mobileChat })
   const lastEntry = entries.at(-1)
   const asks = askMessages(entries, bot, bots, now)
   return entries.flatMap((e, index): Message[] => {
@@ -161,6 +163,7 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
       }
       case 'unsent':
       case 'user':
+        hasMobileNotice = e.kind === 'user' && e.isMobileChat === true
         return [
           ...divider,
           {
@@ -172,12 +175,16 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
             attachments: e.attachments,
             sentBy: e.miniApp?.isSentByApp ? e.miniApp.name : undefined,
           },
+          ...(hasMobileNotice ? [mobileNotice()] : []),
           ...(e.kind === 'unsent' ? [{ kind: 'note' as const, text: strings().chat.messages.unsent }] : []),
         ]
       case 'bot': {
         const suggestions = e === lastEntry ? e.suggestions : undefined
+        const needsNotice = e.isMobileChat && !hasMobileNotice
+        hasMobileNotice = false
         return [
           ...divider,
+          ...(needsNotice ? [mobileNotice()] : []),
           {
             kind: 'bot',
             text: e.text,
@@ -201,7 +208,7 @@ function transcriptMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number
 
 function askMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number) {
   const words = strings()
-  const { asks, status } = decisionsIn(entries, now)
+  const { asks, status, taskDecision } = decisionsIn(entries, Math.max(now, entries.at(-1)?.at ?? 0))
   const agreed = new Map(entries.flatMap((e) => (e.kind === 'duty-answer' ? [[e.offer, e.isAccepted]] : [])))
   const installed = new Map(entries.flatMap((e) => (e.kind === 'skill-answer' ? [[e.offer, e.names]] : [])))
   const picked = new Map(entries.flatMap((e) => (e.kind === 'user' && e.quote ? [[e.quote.seq, e.text]] : [])))
@@ -230,6 +237,18 @@ function askMessages(entries: Entry[], bot: Bot, bots: Bot[], now: number) {
       }
       case 'question': {
         if (state === 'replaced') return { text: words.chat.asks.replaced, isYes: false }
+        const task = ask.question.task
+        if (task) {
+          const result = taskDecision(seq)
+          if (result?.offer === task.offer && result.isDuplicate)
+            return { text: words.harness.chat.taskAlreadyAttempted, isYes: false }
+          if (result?.offer !== task.offer || result.isExpired)
+            return { text: words.chat.asks.taskExpired, isYes: false }
+          const text = result.isAccepted
+            ? words.chat.asks.taskAccepted(task.title)
+            : words.chat.asks.taskDeclined(task.title)
+          return { text, isYes: result.isAccepted }
+        }
         if (state === 'closed') return { text: words.chat.asks.closed, isYes: false, canReopen: true }
         const answer = picked.get(seq)?.trim()
         const text =

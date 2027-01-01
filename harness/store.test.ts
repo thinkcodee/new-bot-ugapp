@@ -290,6 +290,25 @@ it('refuses a file that is not a NewBot database', () => {
   expect(() => checkDatabase(file)).toThrow('不是 NewBot 的数据')
 })
 
+it('indexes only finished GitHub actions within the approval window and repository even after an upgrade', () => {
+  const store = createStore(file)
+  const github = { repository: 'Org/Project', pullNumber: 1697 }
+  const evidence = { github }
+  store.saveTask(task({ id: 'matching', evidence, status: 'failed', endedAt: 101 }))
+  store.saveTask(task({ id: 'expired', evidence, status: 'done', endedAt: 100 }))
+  store.saveTask(task({ id: 'running', evidence }))
+  store.saveTask(
+    task({ id: 'other', evidence: { github: { ...github, repository: 'org/other' } }, status: 'done', endedAt: 105 }),
+  )
+  store.close()
+  raw('drop index if exists github_task_results')
+  raw('pragma user_version = 17')
+  raw('insert into tasks (id, bot_id, data) values (?, ?, ?)', 'broken', 'chief', 'not json')
+  const upgraded = createStore(file)
+  expect(upgraded.githubTaskResults('org/project', 101)).toEqual([github])
+  upgraded.close()
+})
+
 it('refuses a database written by a newer version', () => {
   createStore(file).close()
   raw('pragma user_version = 999')
@@ -700,4 +719,30 @@ it('deletes a bot with its chat, task, usage and place in the recycle bin', () =
   expect([store.history('lead'), store.range('t1', 1), store.tasksOf('lead', 10)]).toEqual([[], [], []])
   expect(store.usageRuns(0)).toEqual([])
   expect(store.sidebar()?.dismissed).toEqual([])
+})
+
+it('migrates earlier user counts once and keeps them consistent across reopen and bot removal', () => {
+  const store = createStore(file)
+  store.syncRoster([
+    { id: 'chief', name: 'Chief' },
+    { id: 'old', name: 'Old' },
+  ])
+  for (let index = 0; index < 300; index++) store.append('old', { kind: 'user', text: 'legacy' })
+  store.deleteMessages('old', [4, 65, 129])
+  store.close()
+  raw('drop table trust_blocks')
+  raw('pragma user_version = 18')
+  const upgraded = createStore(file)
+  expect(upgraded.historyPage('old').prior?.tally.messages).toBe(233)
+  upgraded.close()
+  const reopened = createStore(file)
+  expect(reopened.trust('old').messages).toBe(297)
+  reopened.deleteBot('old')
+  reopened.syncRoster([
+    { id: 'chief', name: 'Chief' },
+    { id: 'old', name: 'Old' },
+  ])
+  for (let index = 0; index < 130; index++) reopened.append('old', { kind: 'bot', text: 'hi' })
+  expect(reopened.trust('old').messages).toBe(0)
+  reopened.close()
 })

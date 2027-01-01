@@ -93,12 +93,6 @@ it.each(['page', 'data'])('refuses a stale deletion after the %s changed and kee
   expect(fs.existsSync(workspace.resolve(`apps/${saved}/v1.html`))).toBe(true)
 })
 
-it('accepts the previous device deletion format without revision data', async () => {
-  const saved = await savedId({})
-  deleteMiniApp(context(), saved)
-  expect(apps()).toEqual([])
-})
-
 it('invalidates a deletion even if two data saves share a clock tick', async () => {
   const id = await savedId({})
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)

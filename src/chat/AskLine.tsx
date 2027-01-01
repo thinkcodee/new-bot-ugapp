@@ -48,7 +48,7 @@ export function AskLine({ ask, outcome, onOpen, onReply }: Props) {
         <span className="min-w-0 truncate">{askTitle(ask, bots, chatBotId)}</span>
         <span className="shrink-0 text-muted">· {strings().chat.asks.waiting}</span>
       </button>
-      {ask.kind === 'question' && onReply && (
+      {ask.kind === 'question' && !ask.question.task && onReply && (
         <IconButton
           icon="reply"
           label={strings().chat.asks.replyTo(ask.question.question)}

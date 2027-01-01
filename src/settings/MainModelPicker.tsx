@@ -126,7 +126,7 @@ function ModelMenu({ id, request, chosen, onPick, onAdd, onClose }: MenuProps) {
     if (event.nativeEvent.isComposing || !list.current) return
     const panel = list.current
     const current = results[active]
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+    if (event.key === 'Enter') {
       event.preventDefault()
       if (current && isVisible(panel, active)) onPick(current.choice)
       return

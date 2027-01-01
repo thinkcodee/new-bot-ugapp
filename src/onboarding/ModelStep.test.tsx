@@ -118,6 +118,19 @@ it('recognizes the protocol from a pasted relay path and keeps the selector off 
   expect(screen.queryByRole('button', { name: /接口协议/ })).toBeNull()
 })
 
+it.each(['https://api.kimi.com/coding/v1', 'https://api.moonshot.cn/v1'])(
+  'connects %s as the built-in Kimi service',
+  async (baseURL) => {
+    const { user, bridge, key, changeAddress } = renderStep()
+    await changeAddress(baseURL)
+    await user.type(key, 'test-key{enter}')
+    expect(bridge.saveAccount).toHaveBeenCalledWith(
+      { id: null, service: 'kimi', name: '', baseURL, apiKey: 'test-key' },
+      'chat',
+    )
+  },
+)
+
 it('keeps a typed path prefix intact until the address is complete', async () => {
   const { user, address, key, bridge } = renderStep()
   await user.clear(address)

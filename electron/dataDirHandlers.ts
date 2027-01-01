@@ -80,7 +80,7 @@ export function createDataDirHandlers({ window, home, dataDir, appDir, store, ch
         strings().main.dataDialogs.importButton,
       )
       if (!isConfirmed) return
-      await changeData(strings().main.dataDialogs.importFailed, () => importData(store, dataDir, source))
+      await changeData(strings().main.dataDialogs.importFailed, () => importData(store, home, dataDir, source))
     },
   } satisfies Partial<Record<keyof AppBridge, Handler>>
 }

@@ -7,7 +7,8 @@ import { CHAT_TEXT_KINDS } from '../shared/chatSearch'
 import { DEFAULT_LIMITS } from '../shared/limits'
 import { createSkills } from './skills'
 import { createStore } from './store'
-import { createTaskRunner, RECENT_TASKS, taskViews } from './tasks'
+import { createTaskRunner } from './tasks'
+import { RECENT_TASKS, taskViews } from './taskViews'
 import { createWorkspace } from './workspace'
 
 it('keeps every active task reachable in a long queue, newest first and only for its own bot', () => {

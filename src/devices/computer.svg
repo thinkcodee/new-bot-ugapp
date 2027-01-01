@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 135 84">
+  <defs>
+    <radialGradient id="sky" cx="-24%" cy="-10%" r="170%">
+      <stop offset=".2" stop-color="#c5dcff"/>
+      <stop offset=".64" stop-color="#f1f6ff"/>
+      <stop offset="1" stop-color="#d8ebff"/>
+    </radialGradient>
+    <radialGradient id="wave" cx="114%" cy="132%" r="100%" gradientTransform="translate(-.228) scale(1.2 1)">
+      <stop offset=".62" stop-color="#b4d7ff"/>
+      <stop offset=".64" stop-color="#d2e9ff"/>
+      <stop offset=".65" stop-color="#d2e9ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="base" x2="0" y2="1">
+      <stop stop-color="#e7e9eb"/>
+      <stop offset=".44" stop-color="#b0b4bd"/>
+      <stop offset="1" stop-color="#73777f"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y=".5" width="115" height="80" rx="7" fill="#20222a" stroke="#888c96" stroke-width="1.5"/>
+  <rect x="14" y="4" width="107" height="72" rx="3" fill="url(#sky)"/>
+  <rect x="14" y="4" width="107" height="72" rx="3" fill="url(#wave)"/>
+  <path d="M59.5 3h16v2q0 1-2 1h-12q-2 0-2-1z" fill="#20222a"/>
+  <path d="M0 78H135Q135 84 129 84H6Q0 84 0 78" fill="url(#base)"/>
+  <path d="M54 78h27q0 2-3 2H57q-3 0-3-2" fill="#9196a2"/>
+</svg>

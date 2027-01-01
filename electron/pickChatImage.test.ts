@@ -4,7 +4,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { dialog } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { DEVICE_METHODS } from '../shared/devices'
 import { BYTES_PER_MB } from '../shared/limits'
 import { pickChatImage } from './pickChatImage'
 
@@ -104,8 +103,4 @@ it('enforces the attachment size limit on the chosen image', async () => {
   fs.writeFileSync(file, Buffer.alloc(BYTES_PER_MB + 1))
   vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [file] })
   await expect(pickChatImage(null, hint, 1)).rejects.toThrow(/1 MB/)
-})
-
-it('does not offer the desktop image picker to paired devices', () => {
-  expect(DEVICE_METHODS).not.toContain('pickChatImage')
 })

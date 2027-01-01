@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createMCPClient, MCPClientError, UnauthorizedError } from '@ai-sdk/mcp'
@@ -15,7 +16,7 @@ import type { BotBrain } from './types'
 
 const FILE_NAME = 'mcp.json'
 const CONFIG_MAX_CHARS = 100_000
-const OWNER_ONLY = 0o600 // the file holds the tokens pasted into headers and env: no other user may read it
+const OWNER_ONLY = 0o600
 const TOOL_NAME_MAX = 64 // OpenAI-compatible APIs reject longer function names
 const ServerName = z.string().min(1).max(200)
 
@@ -64,10 +65,10 @@ interface McpView {
 }
 
 /** The MCP servers saved in `dir`, each connected on its own: at start, and whenever it is added or reconnected. Only tasks use their tools. */
-export function createMcp(dir: string, limits: () => Limits, auth: McpAuth) {
+export function createMcp(dir: string, limits: () => Limits, auth: McpAuth, protection: McpProtection) {
   const file = path.join(dir, FILE_NAME)
-  const { configured: saved, problem } = readConfig(file)
-  let configured = saved
+  const { configured: saved, problem, save } = readConfig(file, protection)
+  let configured: Record<string, Configured> = saved
   let connections = new Map(Object.entries(configured).map(([name, { server }]) => [name, connectTo(name, server)]))
 
   function connectTo(name: string, server: Server): Promise<Connection> {
@@ -116,8 +117,9 @@ export function createMcp(dir: string, limits: () => Limits, auth: McpAuth) {
       if (Object.keys(added).length === 0) throw new Error(strings().harness.mcp.noServers)
       const taken = Object.keys(added).find((name) => Object.hasOwn(configured, name))
       if (taken !== undefined) throw new Error(strings().harness.mcp.nameTaken(taken))
-      configured = { ...configured, ...added }
-      writeConfig(file, configured)
+      const next = { ...configured, ...added }
+      save(next)
+      configured = next
       for (const [name, { server }] of Object.entries(added)) replace(name, connectTo(name, server))
       return view()
     },
@@ -125,8 +127,8 @@ export function createMcp(dir: string, limits: () => Limits, auth: McpAuth) {
       const name = ServerName.parse(input)
       const { server } = existing(name)
       const { [name]: _removed, ...rest } = configured
+      save(rest)
       configured = rest
-      writeConfig(file, configured)
       replace(name, null)
       if (
         'url' in server &&
@@ -170,23 +172,74 @@ export function serversOf(bot: BotBrain, configured: string[]): string[] {
   return configured.filter((name) => handed.includes(name))
 }
 
-function readConfig(file: string): { configured: Record<string, Configured>; problem: string | null } {
+export interface McpProtection {
+  seal: (text: string) => string
+  unseal: (encoded: string) => string
+}
+
+const Envelope = z.strictObject({ encryptedMcp: z.string().min(1) })
+
+function protect(text: string, protection: McpProtection) {
+  const encryptedMcp = protection.seal(text)
+  if (!encryptedMcp || protection.unseal(encryptedMcp) !== text) throw new Error(strings().harness.mcp.protection)
+  return JSON.stringify({ encryptedMcp })
+}
+
+function currentText(file: string) {
+  const entry = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!entry) return undefined
+  if (!entry.isFile()) throw new Error(strings().harness.mcp.configChanged)
+  return fs.readFileSync(file, 'utf8')
+}
+
+function readConfig(file: string, protection: McpProtection) {
+  let previous: string | undefined
+  let extra: Record<string, unknown> = {}
+  function persist(text: string, configured: Record<string, Configured>) {
+    const next = hasSecrets(configured) ? protect(text, protection) : text
+    const staged = file + '.writing-' + randomUUID()
+    try {
+      fs.writeFileSync(staged, next, { flag: 'wx', mode: OWNER_ONLY, flush: true })
+      if (currentText(file) !== previous) throw new Error(strings().harness.mcp.configChanged)
+      fs.renameSync(staged, file)
+      previous = next
+    } catch (error) {
+      fs.rmSync(staged, { force: true })
+      throw error
+    }
+  }
+  function save(configured: Record<string, Configured>) {
+    const mcpServers = Object.fromEntries(Object.entries(configured).map(([name, { raw }]) => [name, raw]))
+    persist(JSON.stringify({ ...extra, mcpServers }, null, 2) + '\n', configured)
+  }
   try {
-    if (!fs.existsSync(file)) return { configured: {}, problem: null }
-    return { configured: parseConfig(fs.readFileSync(file, 'utf8')), problem: null }
+    previous = currentText(file)
+    if (previous === undefined) return { configured: {}, problem: null, save }
+    const envelope = Envelope.safeParse(parseJson(previous))
+    const text = envelope.success ? protection.unseal(envelope.data.encryptedMcp) : previous
+    const configured = parseConfig(text)
+    const { mcpServers: _servers, ...fields } = RawConfig.parse(parseJson(text))
+    extra = fields
+    if (!envelope.success && hasSecrets(configured)) persist(text, configured)
+    return { configured, problem: null, save }
   } catch (error) {
-    return { configured: {}, problem: messageOf(error) }
+    return { configured: {}, problem: messageOf(error), save }
   }
 }
 
 const SECRET_FIELDS = ['headers', 'env'] // where a server's config keeps tokens and keys
 
+function hasSecrets(configured: Record<string, Configured>) {
+  return Object.values(configured).some(({ raw }) => SECRET_FIELDS.some((key) => Object.hasOwn(raw, key)))
+}
+
 // the config shown in the window: what a header or variable is set to stays in the main process, only the last 4 of a long one
 function withoutSecrets(raw: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(raw).map(([key, value]) => {
+      if (!SECRET_FIELDS.includes(key)) return [key, value]
       const values = z.record(z.string(), z.string()).safeParse(value)
-      if (!SECRET_FIELDS.includes(key) || !values.success) return [key, value]
+      if (!values.success) return [key, '••••']
       return [
         key,
         Object.fromEntries(
@@ -197,14 +250,8 @@ function withoutSecrets(raw: Record<string, unknown>): Record<string, unknown> {
   )
 }
 
-function writeConfig(file: string, configured: Record<string, Configured>) {
-  const mcpServers = Object.fromEntries(Object.entries(configured).map(([name, { raw }]) => [name, raw]))
-  fs.writeFileSync(file, `${JSON.stringify({ mcpServers }, null, 2)}\n`)
-  fs.chmodSync(file, OWNER_ONLY)
-}
-
 /** Update local launch paths in a staged copy only. Never search and replace inside secrets or shell commands. */
-export function relocateMcpConfig(staging: string, from: string, to: string) {
+export function relocateMcpConfig(staging: string, from: string, to: string, protection: McpProtection) {
   const file = path.join(staging, FILE_NAME)
   if (!fs.lstatSync(file, { throwIfNoEntry: false })?.isFile()) return
   const text = fs.readFileSync(file, 'utf8')
@@ -214,6 +261,8 @@ export function relocateMcpConfig(staging: string, from: string, to: string) {
   } catch {
     return // readConfig will report the original error without changing the file
   }
+  const envelope = Envelope.safeParse(json)
+  if (envelope.success) json = parseJson(protection.unseal(envelope.data.encryptedMcp))
   const parsed = RawConfig.safeParse(json)
   if (!parsed.success) return
   let changed = false
@@ -230,7 +279,10 @@ export function relocateMcpConfig(staging: string, from: string, to: string) {
     if ('cwd' in server) server.cwd = relocate(server.cwd)
     if (Array.isArray(server.args)) server.args = server.args.map(relocate)
   }
-  if (changed) fs.writeFileSync(file, JSON.stringify(parsed.data, null, 2) + '\n')
+  if (changed) {
+    const next = JSON.stringify(parsed.data, null, 2) + '\n'
+    fs.writeFileSync(file, envelope.success ? protect(next, protection) : next)
+  }
 }
 
 function parseConfig(text: string): Record<string, Configured> {
@@ -250,8 +302,9 @@ function parseConfig(text: string): Record<string, Configured> {
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)
-  } catch (error) {
-    throw new Error(strings().harness.mcp.notJson(messageOf(error)))
+  } catch {
+    // JSON.parse can include raw credentials in its source excerpt.
+    throw new Error(strings().harness.mcp.notJson)
   }
 }
 

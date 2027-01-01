@@ -1,0 +1,51 @@
+name: new_bot_mobile
+description: NewBot for iPhone and Android
+publish_to: none
+version: 0.1.0+3
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  cupertino_icons: ^1.0.9
+  cupertino_ui: ^1.1.8
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  image_picker: ^1.2.4
+  intl: ^0.20.3
+  markdown: ^7.4.0
+  pdfrx: ^3.9.1
+  share_plus: ^13.3.1
+  speech_to_text: ^7.5.0
+  sqlite3: ^3.9.3
+
+dev_dependencies:
+  analyzer: ^14.7.0
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  generate: true
+  assets:
+    - assets/services/
+    - ios/Runner/AppIcon.icon/Assets/AppIcon.png
+    - lib/generated/licenses/LICENSE
+    - lib/generated/licenses/TRADEMARKS.md
+    - lib/generated/licenses/COMMERCIAL.md
+    - lib/generated/licenses/docs/licenseGuide.md
+    - lib/generated/licenses/docs/licenseGuide.zh-CN.md
+    - lib/generated/licenses/docs/Apache-2.0.txt
+    - lib/generated/licenses/THIRD_PARTY_NOTICES.md
+
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: sqlite3
+        default: system

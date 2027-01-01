@@ -20,7 +20,29 @@ export const harness: Strings['harness'] = {
     changed: 'The requesting bot’s flow has changed. Neither flow was updated. Please request again.',
   },
   chat: {
+    taskCreated: (title, id) => `Created task “${title}” (${id}).`,
+    taskAlreadyActive: 'A task is already handling this request. No duplicate was created. Check progress in Activity.',
+    taskAlreadyAttempted:
+      'This action already has a task. No duplicate was created. Check its progress and result in Activity.',
+    taskStatus: (id, phase) => `Task ${id} · ${phase}`,
+    taskStatusUnknown: 'Could not verify that task in this chat. Check the task ID in Activity.',
+    taskNeedsApproval:
+      'No task was created. Ask the bot for a task request and review the scope before approving it on the card.',
+    taskNotStarted: 'No background task was created for this request. The proposed work has not started.',
+    taskStartFailed: 'Could not create the task. Check the request and the bot assigned to it.',
+    taskReceiptMismatch: 'The reply doesn’t match the task record. Check the task card for this request.',
+    taskQueued: (title, id) => `Task “${title}” (${id}) is queued.`,
+    taskResultUnknown: 'Task completion could not be verified. Check for external changes before trying again.',
+    taskWaiting: 'The task was created and is waiting in the queue.',
+    taskPendingApproval: 'Review the confirmation card before this task can be created.',
+    taskReceiptUnknown: 'No task receipt was received. Check Activity before trying again to avoid running it twice.',
     attachment: '(attachment)',
+    mobileReceipt:
+      'This phone message did not start a task. The ID in the reply cannot confirm a task was created. Check Activity on your computer for existing tasks and send any new request there.',
+    mobileExecutionError:
+      'The computer received your message, but the reply was interrupted. Check tasks and chat history on the computer before retrying.',
+    mobileEmpty:
+      'The computer received your message, but the model returned no text. No task started. To run a task, send your request from the computer.',
     stopRequested: (title) => `Sent a stop request to “${title}”. The chat reply is still queued.`,
     updateRecorded: (title) =>
       `New instructions saved for “${title}”. The task hasn't read them yet. The chat reply is still queued.`,
@@ -93,6 +115,13 @@ export const harness: Strings['harness'] = {
     releaseError: 'Could not check the GitHub release. Will retry automatically.',
   },
   tasks: {
+    reviewRequest: 'Create a task using your exact request?',
+    ambiguousTarget:
+      'GitHub targets conflict or span multiple actions. Nothing ran. Check the repository, branch and action, and use separate tasks for different targets.',
+    approvalStale: 'This request expired or the chat changed. Review the latest request before confirming.',
+    approve: 'Approve and run',
+    decline: 'Decline',
+    unverified: (target) => `Could not verify completion of “${target}”. Check the result before running it again.`,
     revisionChanged: 'This task has new instructions. Review them before sending.',
     tooManyChanges: 'This task has too many updates. Check its progress before starting another task.',
     notDelivered: 'The task ended before the new instructions reached it. Check what was done before continuing.',
@@ -111,6 +140,8 @@ export const harness: Strings['harness'] = {
     started: (name) => `Handed to ${name}`,
     action: (name, action) => `${name}: ${action}`,
   },
+  weeklyUnavailable: (title) =>
+    `“${title}” could not start. Check the original phone permissions, main model and trial report.`,
   routineNotFound: (id) => `No routine with the id ${id}`,
   library: {
     outside: (path) => `The path is outside the library: ${path}`,
@@ -122,7 +153,7 @@ export const harness: Strings['harness'] = {
     tooLong: 'The MCP config is too long',
     topLevel: 'top level',
     invalid: (where, reason) => `The MCP config has an error (${where}): ${reason}`,
-    notJson: (reason) => `The MCP config is not valid JSON: ${reason}`,
+    notJson: 'Invalid MCP configuration JSON. Check the quotes, commas and brackets.',
     workingDirectory: 'Cannot open the MCP working directory. Check cwd and its permissions.',
     multiline:
       'MCP commands and arguments on Windows must be single lines. Save the script in a file and pass its path.',
@@ -132,6 +163,9 @@ export const harness: Strings['harness'] = {
     nameTaken: (name) =>
       `There is already an MCP server named "${name}": remove it in connectors first, or give the new one another name`,
     unknownServer: (name) => `There is no MCP server named "${name}"`,
+    protection:
+      'Cannot protect or read the MCP config. Unlock the system keychain and restart. The original file is unchanged.',
+    configChanged: 'The MCP config changed or is not a regular file. Check it and restart.',
     brokenFile: (problem) => `The MCP config file cannot be read. Fix it first: ${problem}`,
     noServers: 'The config has no mcpServers; maybe only part of it was pasted',
     notRemote: 'Only remote MCP servers need a login',

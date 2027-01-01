@@ -113,3 +113,27 @@ it('anchors the chat to its own page even when an open report contains the same 
   jump(900)
   expect(screen.getByRole('log').scrollTop).toBe(899 * 2000 + 1000)
 })
+
+it('keeps the visible search hit fixed when the placeholder above it shrinks', () => {
+  let visible = () => {}
+  vi.stubGlobal(
+    'IntersectionObserver',
+    vi.fn(function observer(callback: () => void) {
+      visible = callback
+      return { observe() {}, disconnect() {} }
+    }),
+  )
+  render(<Transcript count={4} target={1} />)
+  const viewport = screen.getByRole('log')
+  viewport.scrollTop = 1800
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function bounds(this: Element) {
+    if (this === viewport) return new DOMRect(0, 0, 500, 600)
+    const first = this.parentElement?.firstElementChild
+    const height = first?.childElementCount ? 500 : 2000
+    const index = Number(this.getAttribute('data-page'))
+    const top = index === 0 ? 0 : height + (index - 1) * 2000
+    return new DOMRect(0, top - viewport.scrollTop, 500, index === 0 ? height : 2000)
+  })
+  act(() => visible())
+  expect(viewport.scrollTop).toBe(300)
+})

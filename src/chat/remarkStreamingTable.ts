@@ -40,6 +40,7 @@ export function remarkStreamingTable() {
         saved = undefined
         return tree
       }
+      if (prior) file.data.parsedSource = source
       const rows = prior ? [...prior.rows, ...next] : next
       const last = next.at(-1)?.position?.end.offset
       const complete = last !== undefined && source[last] === '\n' ? next : next.slice(0, -1)

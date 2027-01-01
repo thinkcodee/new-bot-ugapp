@@ -36,6 +36,8 @@ function setup() {
     },
     isCurrent: () => true,
     delegated: [],
+    inputs: [],
+    pending: [],
   })
   return { store, tools, before }
 }

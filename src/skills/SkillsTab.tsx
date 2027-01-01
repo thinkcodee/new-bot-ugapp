@@ -17,7 +17,7 @@ interface Props {
   bots: Bot[] // the main bot's list is grouped by them
   skills: SkillView[] // what it can use: its own, the main bot's every bot's
   onFill: (text: string) => void // puts a message in the box for the user to finish and send
-  upload: SkillUpload | null // null on a device: skills are uploaded on the computer
+  upload: SkillUpload
 }
 
 /** The skills part of the Bot 核心 tab: the skills installed on this bot, each opening in a SkillDialog; on the main bot, every bot's. */
@@ -28,12 +28,10 @@ export function SkillsTab({ bot, bots, skills, onFill, upload }: Props) {
   const [expanded, setExpanded] = useState<string[]>([])
   const toggle = (key: string) =>
     setExpanded(expanded.includes(key) ? expanded.filter((open) => open !== key) : [...expanded, key])
-  const remove =
-    manager &&
-    (async (botId: string, names: string[]) => {
-      await manager.removeSkills(botId, names)
-      flashRemoved(names)
-    })
+  const remove = async (botId: string, names: string[]) => {
+    await manager.removeSkills(botId, names)
+    flashRemoved(names)
+  }
   const isMain = bot.id === MAIN_BOT_ID
   return (
     <>
@@ -44,7 +42,7 @@ export function SkillsTab({ bot, bots, skills, onFill, upload }: Props) {
           {strings().skills.detail.removed(strings().skills.names(removed))}
         </p>
       )}
-      {upload && <UploadFound upload={upload} botName={bot.name} />}
+      <UploadFound upload={upload} botName={bot.name} />
       {isMain ? (
         <TeamSkills bots={bots} skills={skills} expanded={expanded} onToggle={toggle} onRemove={remove} />
       ) : skills.length ? (
@@ -53,7 +51,7 @@ export function SkillsTab({ bot, bots, skills, onFill, upload }: Props) {
           botName={bot.name}
           expanded={expanded}
           onToggle={toggle}
-          onRemove={remove && ((names) => remove(bot.id, names))}
+          onRemove={(names) => remove(bot.id, names)}
         />
       ) : (
         <PanelEmpty>{words.empty}</PanelEmpty>
@@ -70,7 +68,7 @@ export function SkillsTab({ bot, bots, skills, onFill, upload }: Props) {
 interface TeamProps extends Pick<Props, 'bots' | 'skills'> {
   expanded: string[] // the bots open, by id, and the collections open, as SkillCollections keys them
   onToggle: (key: string) => void
-  onRemove?: (botId: string, names: string[]) => Promise<void> // absent on a device: skills are removed on the computer
+  onRemove: (botId: string, names: string[]) => Promise<void>
 }
 
 /** The main bot's list: every bot's skills under its name, folded until opened, its own first; one line below if some bots have none. */
@@ -109,7 +107,7 @@ function TeamSkills({ bots, skills, expanded, onToggle, onRemove }: TeamProps) {
                   botName={ownerBot?.name ?? owner}
                   expanded={expanded}
                   onToggle={onToggle}
-                  onRemove={onRemove && ((names) => onRemove(owner, names))}
+                  onRemove={(names) => onRemove(owner, names)}
                 />
               </div>
             </Collapsible>

@@ -58,7 +58,8 @@ interface Props extends TrustSource {
   onDebugChange: (isDebug: boolean) => void
   decisions: Decisions // what waits on the user in this chat: a tail on the resting island, a card once opened
   accent?: string // the colour of the user's bubbles, on a card looked at in full
-  onAnswerDuty?: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
+  onAnswerDuty: (offer: string, isAccepted: boolean, isReviewOn: boolean) => Promise<void>
+  onLoadEarlier?: (through?: number) => Promise<boolean>
   onOpen?: () => void
 }
 
@@ -133,6 +134,7 @@ export function BotIsland(props: Props) {
     flashToggledDebug(isOn)
   }
   const openOn = (next: DebugTab) => {
+    if (isDebug) debugContext.load(bot.id)
     setTab(next)
     setOpened({ botId: bot.id, card: 'details' })
   }
@@ -153,6 +155,7 @@ export function BotIsland(props: Props) {
         bots={bots}
         chatBotId={bot.id}
         onShow={decisions.show}
+        draft={decisions.answerDraft(decision)}
         onAnswer={(answer) => {
           if (decisions.answer(decision.seq, answer) && pending.length === 1) flashAllSettled(bot.id)
         }}
@@ -212,7 +215,11 @@ export function BotIsland(props: Props) {
       return { key: `debug-toggled-${toggledDebug}`, content: <NoticeRow {...row} tone="quiet" /> }
     }
     if (card === 'details' && isDebug) {
-      const card = { bot, trust, entries, context, traces, tab, onTab: setTab, onDebugChange: toggleDebug }
+      const onTab = (next: DebugTab) => {
+        if (next === 'changes') void props.onLoadEarlier?.(0)
+        setTab(next)
+      }
+      const card = { bot, trust, entries, context, traces, tab, onTab, onDebugChange: toggleDebug }
       return { key: 'detail', content: <DebugCard {...card} /> }
     }
     if (card === 'details') {
