@@ -68,6 +68,34 @@ BUILD=1 ./ugnas/scripts/build.sh
 
 日志：`/var/packages/com.personal.thinkcodee.newbot/log/com.personal.thinkcodee.newbot.log`
 
+## 本地安装（不走应用中心）
+
+绿联应用中心只接受**应用 ID** 安装，本地 `.upk` 文件装不进去（`unc app install` 也不收路径或 URL）。要用本地文件更新设备，走容器落文件：
+
+```bash
+# 1. 解包，确认里面是想要的内容（需要 python3）
+python3 ugnas/scripts/upk_extract.py \
+  amd64_nasync_com.personal.thinkcodee.newbot_1.0.6.0034.upk /tmp/upk-out
+
+# 2. 把 UPK 与解包脚本放到 NAS 上
+unc file upload ./amd64_nasync_com.personal.thinkcodee.newbot_1.0.6.0034.upk /volume2/Downloads/
+unc file upload ./ugnas/scripts/upk_extract.py /volume3/docker/compose/upkinstall/
+
+# 3. 用一个 debian 容器执行安装（容器内需要 python3；debian:12 自带）
+#    挂载 /volume3/@appstore 到 /appstore，脚本会替换 bin/ 与 www/，
+#    保留 UGOS 生成的符号链接（cache/data/log）与 init.d、server.d，
+#    并把 config.json 的版本更新为 UPK 里带的那一个。
+unc app stop com.personal.thinkcodee.newbot --yes
+# sh /work/install.sh <app_id> <upk 路径> <解包脚本路径>
+
+# 4. 启动
+unc app start com.personal.thinkcodee.newbot --yes
+```
+
+`ugnas/scripts/upk_install.sh` 就是第 3 步的脚本。
+
+**注意**：应用中心自己的数据库里记的还是旧版本（它不读 `config.json`），所以「应用中心 → 应用信息」显示的版本可能与实际安装的文件不一致；文件本身是新的。真正用应用中心更新时不会有这个落差。
+
 ## 已知限制与注意事项
 
 - 浏览器直连不经过 UGOS 网关，因此那条路径需要访问口令：口令通过 `project.yaml` 的 `parameters` 配置并注入 `UGNAS_ACCESS_TOKEN` 环境变量，未配置时不对应用内数据做口令校验，请按需设置。会话 Cookie 因局域网可能使用 HTTP 访问而未加 `Secure` 标志，仅建议在可信局域网或 UGREENlink HTTPS 入口下使用。
