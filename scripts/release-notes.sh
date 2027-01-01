@@ -20,23 +20,28 @@ if [ ! -f "$CHANGELOG" ]; then
 fi
 
 # 抽取 "## [version] - date" 到下一个 "## [" 之间的内容
-# 支持精确匹配（1.0.6.0014）、三段前缀匹配（1.0.6 -> 该三段下最新的段落）
+# 支持精确匹配（1.0.6.0014）与三段前缀匹配（1.0.6 -> 该三段下最新的段落）
 THREE_PART="$(printf '%s' "$VERSION" | cut -d. -f1-3)"
 
+# 用行号区间截取，避免 awk 的 exit 与 END 组合导致多个段落被拼接
+extract_section() {
+  local pattern="$1"
+  local start end
+  start="$(grep -n -m1 -F "$pattern" "$CHANGELOG" | cut -d: -f1)"
+  [ -n "$start" ] || return 1
+  end="$(awk -v s="$start" 'NR > s && /^## \[/ { print NR; exit }' "$CHANGELOG")"
+  if [ -z "$end" ]; then
+    sed -n "$((start + 1)),\$p" "$CHANGELOG"
+  else
+    sed -n "$((start + 1)),$((end - 1))p" "$CHANGELOG"
+  fi
+}
+
 # 优先精确匹配 x.y.z.b；未命中则按三段版本号取该版本下的最新构建段落
-SECTION="$(awk -v ver="$VERSION" '
-  index($0, "## [" ver "]") == 1 { found = 1; next }
-  found && index($0, "## [") == 1 { exit }
-  found { print }
-' "$CHANGELOG")"
+SECTION="$(extract_section "## [$VERSION]" || true)"
 
 if [ -z "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
-  # 按三段版本号取该版本下的**第一个**（最新的）构建段落
-  SECTION="$(awk -v ver="${THREE_PART}." '
-    index($0, "## [" ver) == 1 { found = 1; next }
-    found && index($0, "## [") == 1 { exit }
-    found { print }
-  ' "$CHANGELOG")"
+  SECTION="$(extract_section "## [$THREE_PART." || true)"
   if [ -n "$(printf '%s' "$SECTION" | tr -d '[:space:]')" ]; then
     VERSION="${THREE_PART}"
   fi
