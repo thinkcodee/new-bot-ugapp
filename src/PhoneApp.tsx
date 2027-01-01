@@ -3,6 +3,7 @@ import { useReducer, useState, useSyncExternalStore } from 'react'
 import { BotId, MAIN_BOT_ID } from '../shared/bot'
 import type { AppBridge } from '../shared/bridge'
 import { latestVersion, type MiniApp } from '../shared/miniApp'
+import type { ModelServicesView } from '../shared/modelServices'
 import type { SidebarState } from '../shared/sidebar'
 import { AbilityDialog, type OpenedAbility, openedSkill } from './bot/AbilityDialog'
 import type { DutyPage } from './bot/DutyDialog'
@@ -24,12 +25,15 @@ import { RemovedPage } from './remote/RemovedPage'
 import type { ConnectionStore } from './remote/remoteBridge'
 import { ReplyNotice } from './remote/ReplyNotice'
 import { PhoneBotList } from './sidebar/PhoneBotList'
+import { PhoneModelSettings } from './ugnas/PhoneModelSettings'
 import { SkillFilesDialog, type SkillFilesTarget } from './skills/SkillFilesDialog'
 import { SkillsContext } from './skills/SkillsContext'
 import { createBot, renameBot } from './sidebar/sidebarState'
 import { IconButton } from './ui/IconButton'
+import { Icon } from './ui/Icon'
 import { useDocumentTheme } from './ui/useDocumentTheme'
 import { usePersistentState } from './ui/usePersistentState'
+import { useReadOnMount } from './ui/useReadOnMount'
 import { useHarness } from './useHarness'
 import { strings } from '../shared/strings'
 
@@ -48,6 +52,8 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
   const [sidebar, setSidebar] = useState(initialSidebar)
   const [openId, setOpenId] = usePersistentState('phoneBotId', OpenBotId)
   const [isPanelOpen, setIsPanelOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [services, setServices] = useState<ModelServicesView | null>(null)
   const panelNav = usePanelNav(() => setIsPanelOpen(true))
   const [skillFiles, setSkillFiles] = useState<SkillFilesTarget | null>(null)
   const [ability, setAbility] = useState<OpenedAbility | null>(null)
@@ -56,6 +62,12 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
   const [runs, dispatchRuns] = useReducer(miniAppRuns, EMPTY_RUNS)
   const status = useSyncExternalStore(connection.subscribe, connection.get)
   useDocumentTheme(PREFERENCES)
+  // 模型服务在手机上也能配：没有它助手不能回复，所以这里读一次，未配置时提示去设置
+  useReadOnMount(
+    () => bridge.getModelServices(),
+    setServices,
+    () => {},
+  )
   const activity = useBotActivities()
   const notices = useIslandNotices()
   const bot = sidebar.bots.find((candidate) => candidate.id === openId)
@@ -175,7 +187,26 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                     />
                   </div>
                 ) : (
-                  <PhoneBotList sidebar={sidebar} thread={harness.thread} unread={unread} onOpen={openBot} />
+                  <>
+                    {services && services.chat === null && (
+                      <button
+                        type="button"
+                        onClick={() => setIsSettingsOpen(true)}
+                        className="mx-2 mb-2 flex items-center gap-2 rounded-lg bg-surface px-3 py-2.5 text-left text-sm text-soft"
+                      >
+                        <Icon name="cube" size={16} />
+                        <span className="min-w-0 flex-1">{strings().ugnas.mobileSetup.modelNeeded}</span>
+                        <Icon name="chevron" size={16} />
+                      </button>
+                    )}
+                    <PhoneBotList
+                      sidebar={sidebar}
+                      thread={harness.thread}
+                      unread={unread}
+                      onOpen={openBot}
+                      onSettings={() => setIsSettingsOpen(true)}
+                    />
+                  </>
                 )}
               </div>
               <AnimatePresence>
@@ -246,6 +277,16 @@ export function PhoneApp({ bridge, connection, initialSidebar }: Props) {
                 onOpen={openBot}
                 onDismiss={notices.dismiss}
               />
+              <AnimatePresence>
+                {isSettingsOpen && services && (
+                  <PhoneModelSettings
+                    bridge={bridge}
+                    services={services}
+                    onServicesChange={setServices}
+                    onClose={() => setIsSettingsOpen(false)}
+                  />
+                )}
+              </AnimatePresence>
             </SkillsContext>
           </TasksContext>
         </NavigationContext>

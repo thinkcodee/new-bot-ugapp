@@ -6,6 +6,7 @@ import { ELAPSED_REFRESH_MS } from '../elapsedLabel'
 import type { Thread } from '../harnessState'
 import { sidebarView } from '../sidebarView'
 import { Icon } from '../ui/Icon'
+import { IconButton } from '../ui/IconButton'
 import { useNow } from '../ui/useNow'
 import { botStatusOf } from './botStatus'
 import { StatusAvatar } from './StatusAvatar'
@@ -20,10 +21,11 @@ interface Props {
   thread: (botId: string) => Thread
   unread: Record<string, number> // replies that came while the phone showed something else
   onOpen: (botId: string) => void
+  onSettings?: () => void // opens the settings; the phone has its own model service page
 }
 
 /** The sidebar on a phone: every bot in the computer's order, pinned first, a tap opens its chat. */
-export function PhoneBotList({ sidebar, thread, unread, onOpen }: Props) {
+export function PhoneBotList({ sidebar, thread, unread, onOpen, onSettings }: Props) {
   const [folded, setFolded] = useState<string[]>([ARCHIVED_ID]) // sections folded on this phone only
   const now = useNow(ELAPSED_REFRESH_MS)
   const view = sidebarView(sidebar)
@@ -47,7 +49,10 @@ export function PhoneBotList({ sidebar, thread, unread, onOpen }: Props) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-side">
-      <h1 className="shrink-0 px-5 pt-4 pb-2 text-xl font-semibold tracking-tight">{APP_NAME}</h1>
+      <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-2">
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{APP_NAME}</h1>
+        {onSettings && <IconButton icon="gear" label={strings().settings.dialog.pages.model} onClick={onSettings} />}
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-8">
         {groups.map((group) => {
           const isFolded = folded.includes(group.id)

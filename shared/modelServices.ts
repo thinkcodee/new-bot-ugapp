@@ -194,7 +194,12 @@ export const SERVICES: Record<ServiceId, Service> = {
   },
 }
 
-export const AccountId = z.string().min(1).max(100)
+export const AccountId = z
+  .string()
+  .min(1, { error: () => strings().main.accounts.invalidInput })
+  .max(100, {
+    error: () => strings().main.accounts.invalidInput,
+  })
 export const ACCOUNT_NAME_MAX = 40
 
 /** Whether web_search can go through the account: DeepSeek's search API only takes keys of DeepSeek itself. */

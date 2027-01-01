@@ -15,6 +15,8 @@ export const ugnas: Strings['ugnas'] = {
   mobileSetup: {
     title: `Welcome to ${APP_NAME}`,
     lede: 'Two steps and you are chatting: connect a model service, then name your assistant team.',
+    settingsTitle: 'Settings',
+    modelNeeded: 'No model service yet — tap here to configure one before the assistants can reply',
     modelTitle: 'Connect a model service',
     modelLede: 'Enter the API key of a model service. You can change it later in the settings.',
     connectTitle: 'Your team',

@@ -310,3 +310,21 @@ it('opens a phone chat even when the browser does not implement Map.groupBy', as
     if (original) Object.defineProperty(Map, 'groupBy', original)
   }
 })
+
+it('opens the model service settings from the phone', async () => {
+  renderPhone()
+  await userEvent.click(screen.getByRole('button', { name: '模型服务' }))
+  expect(await screen.findByRole('dialog', { name: '设置' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '模型服务' })).toBeInTheDocument()
+})
+
+it('asks for a model service when none is connected yet', async () => {
+  const demo = createDemoBridge()
+  const bridge = {
+    ...demo,
+    getModelServices: async () => ({ accounts: [], chat: null, searchProvider: null, tavily: null }),
+  }
+  renderPhone(bridge)
+  await userEvent.click(await screen.findByRole('button', { name: /还没有模型服务/ }))
+  expect(await screen.findByRole('dialog', { name: '设置' })).toBeInTheDocument()
+})

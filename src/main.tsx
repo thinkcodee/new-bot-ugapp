@@ -31,19 +31,10 @@ async function environment(): Promise<ReactNode> {
       return <UgnasLogin onSuccess={() => location.reload()} />
     }
     const { bridge, connection, isPhone } = createUgnasBridge()
-    const [language, saved, needsOnboarding] = await Promise.all([
-      bridge.getLanguage(),
-      bridge.getSidebar(),
-      bridge.needsOnboarding(),
-    ])
+    const [language, saved] = await Promise.all([bridge.getLanguage(), bridge.getSidebar()])
     show(language)
     // 手机端使用精简的 PhoneApp，PC 端使用完整的 App（含设置、资料库等）
     if (isPhone) {
-      if (needsOnboarding) {
-        // 手机端原生窗口自己完成引导：连接模型服务、起名、组建团队，不必跳去桌面浏览器
-        const { UgnasMobileSetup } = await import('./ugnas/UgnasMobileSetup')
-        return <UgnasMobileSetup bridge={bridge} onDone={() => location.reload()} />
-      }
       const [{ PhoneApp }, { INITIAL_SIDEBAR }] = await Promise.all([
         import('./PhoneApp'),
         import('./sidebar/sidebarState'),
@@ -51,7 +42,9 @@ async function environment(): Promise<ReactNode> {
       return <PhoneApp bridge={bridge} connection={connection} initialSidebar={saved ?? INITIAL_SIDEBAR} />
     }
     const { App } = await import('./App')
-    return <App bridge={bridge} initialSidebar={saved ?? undefined} needsOnboarding={needsOnboarding} />
+    // UGOS 上不拦在欢迎引导前：先进主界面，模型服务在「设置 → 模型服务」里配置，
+    // 助手团队也可以随时从侧边栏添加。
+    return <App bridge={bridge} initialSidebar={saved ?? undefined} needsOnboarding={false} />
   }
   if (window.appBridge) {
     const [language, saved, needsOnboarding] = await Promise.all([

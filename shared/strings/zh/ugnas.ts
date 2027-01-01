@@ -14,6 +14,8 @@ export const ugnas = {
   mobileSetup: {
     title: `欢迎使用 ${APP_NAME}`,
     lede: '两步就能开始：先连接一个模型服务，再给你的助手团队起个名字。',
+    settingsTitle: '设置',
+    modelNeeded: '还没有模型服务，点这里配置后助手才能回复',
     modelTitle: '连接模型服务',
     modelLede: '填入模型服务的 API Key，之后随时可以在设置里更换。',
     connectTitle: '你的团队',
