@@ -22,11 +22,14 @@ async function environment(): Promise<ReactNode> {
   }
   if (import.meta.env.VITE_UGNAS === 'true') {
     const { createUgnasBridge, ugnasSession, ugnasEnvironment } = await import('./ugnas/ugnasBridge')
+    const { ugosThirdToken } = await import('./ugnas/ugosSdk')
     show(browserLanguage())
-    // UGOS 原生窗口（inner）：网关已注入用户信息，免口令直接进入；
-    // 浏览器直连（手机/局域网 web 端口）：先完成访问口令校验再建立事件流。
+    // UGOS 原生窗口（inner）：先用 JS-SDK 取第三方令牌（网关校验后才会注入用户信息），免口令进入；
+    // 浏览器直连（手机/局域网 web 端口）：没有宿主能力，先完成访问口令校验再建立事件流。
     const environment = await ugnasEnvironment()
-    if (environment === 'browser') {
+    if (environment === 'ugos-window') {
+      await ugosThirdToken()
+    } else {
       const session = await ugnasSession()
       if (session.required && !session.authenticated) {
         const { UgnasLogin } = await import('./ugnas/UgnasLogin')

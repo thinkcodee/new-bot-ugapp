@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { HarnessEvent, AppBridge } from '../../shared/bridge'
 import { REMOTE_API } from '../../shared/devices'
 import { encodeBytes, reasonOf, type ConnectionStore } from '../remote/remoteBridge'
+import { inUgosWindow, ugosThirdToken } from './ugosSdk'
 
 const UgnasSessionSchema = z.object({ required: z.boolean(), authenticated: z.boolean() })
 const UgnasInfoSchema = z.object({
@@ -29,18 +30,21 @@ export type UgnasInfo = z.infer<typeof UgnasInfoSchema>
 
 /**
  * 是否运行在 UGOS 桌面原生窗口（open_type: inner）。
- * inner 窗口由系统加载，带 UGOS 注入的宿主标记；浏览器直连（web 端口）没有这些标记。
+ * 依据是宿主注入的 CloudWindow 单例；浏览器直连（web 端口）没有它。
  */
-export function inUgosWindow(): boolean {
-  if (typeof window === 'undefined') return false
-  // UGOS 桌面窗口注入的宿主标识（Electron webview 环境，user agent 带 UGOS/Desktop 标记）
-  const host = Reflect.get(window, '__ugos_host__')
-  return /UGOS|Ugreen/i.test(navigator.userAgent) || host === true
+export { inUgosWindow } from './ugosSdk'
+
+/**
+ * 宿主鉴权头：inner 窗口需带 `Ugreen-Ttk` 令牌，网关校验后才向后端注入用户信息。
+ * 浏览器直连没有令牌，返回空对象（那条路径用访问口令 + Cookie）。
+ */
+async function ugosAuthHeaders(): Promise<Record<string, string>> {
+  const token = await ugosThirdToken()
+  return token ? { 'Ugreen-Ttk': token } : {}
 }
 
-/** 应用运行环境：inner 原生窗口（网关鉴权免口令）或浏览器直连（需口令）。 */ export async function ugnasEnvironment(): Promise<
-  'ugos-window' | 'browser'
-> {
+/** 应用运行环境：inner 原生窗口（网关鉴权免口令）或浏览器直连（需口令）。 */
+export async function ugnasEnvironment(): Promise<'ugos-window' | 'browser'> {
   return inUgosWindow() ? 'ugos-window' : 'browser'
 }
 
@@ -111,7 +115,6 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
   const listeners = new Set<(event: HarnessEvent) => void>()
   const watchers = new Set<() => void>()
   let connection: 'online' | 'offline' = 'online'
-  let source: EventSource | null = null
 
   const setConnection = (next: 'online' | 'offline') => {
     if (next === connection) return
@@ -122,7 +125,7 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
   async function call<T>(method: string, args: unknown[]): Promise<T> {
     const response = await fetch(REMOTE_API.call + method, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(await ugosAuthHeaders()) },
       body: JSON.stringify(args, encodeBytes),
     }).catch(() => null)
     if (!response) {
@@ -135,18 +138,40 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
   }
 
   function connect() {
-    source?.close()
-    const next = new EventSource(REMOTE_API.events)
-    source = next
-    next.onopen = () => setConnection('online')
-    next.onmessage = (message) => {
-      const event: HarnessEvent = JSON.parse(message.data)
-      for (const listener of listeners) listener(event)
-    }
-    next.onerror = () => {
-      setConnection('offline')
-      if (next.readyState === EventSource.CLOSED) window.setTimeout(connect, RETRY_MS)
-    }
+    // 用 fetch 流读取 SSE：EventSource 不能自定义请求头，而 inner 窗口的事件流需要带 Ugreen-Ttk 令牌
+    void (async () => {
+      try {
+        const response = await fetch(REMOTE_API.events, { headers: await ugosAuthHeaders() })
+        if (!response.ok || !response.body) throw new Error(`events failed: ${response.status}`)
+        setConnection('online')
+        const reader = response.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          let index = buffer.indexOf('\n\n')
+          while (index !== -1) {
+            const chunk = buffer.slice(0, index)
+            buffer = buffer.slice(index + 2)
+            for (const line of chunk.split('\n')) {
+              if (!line.startsWith('data: ')) continue
+              try {
+                const event: HarnessEvent = JSON.parse(line.slice(6))
+                for (const listener of listeners) listener(event)
+              } catch {
+                // 心跳等非 JSON 行忽略
+              }
+            }
+            index = buffer.indexOf('\n\n')
+          }
+        }
+      } catch {
+        setConnection('offline')
+      }
+      window.setTimeout(connect, RETRY_MS)
+    })()
   }
   connect()
 

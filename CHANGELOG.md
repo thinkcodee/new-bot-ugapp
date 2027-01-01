@@ -13,6 +13,15 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0029] - 2027-01-01
+
+### 修复
+
+- 修复在 UGOS 桌面原生窗口打开时提示「NewBot 读取数据失败：Unauthorized」：系统网关只有在请求携带第三方令牌（`Ugreen-Ttk` 头）时才会校验并向后端注入用户信息，此前前端没有取令牌，导致所有 `/api/call/*` 请求被拒（401）。
+  - 前端接入 [UGOS Core JS-SDK](https://www.npmjs.com/package/@ugreen-nas/core)：在宿主环境（`window.CloudWindow_` 存在）下调用 `getThirdToken` 能力获取令牌，并随每个 API 请求发送；
+  - 事件流（SSE）改为 `fetch` 流式读取，以便同样携带令牌头（`EventSource` 不支持自定义请求头）；
+  - 内置窗口与浏览器直连的区分改为以宿主注入的 `CloudWindow_` 为准，不再依赖 User-Agent 猜测。
+
 ## [1.0.6.0025] - 2027-01-01
 
 ### 变更

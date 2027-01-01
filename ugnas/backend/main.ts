@@ -242,7 +242,10 @@ function authenticated(request: IncomingMessage): boolean {
 
 /** inner 窗口的请求由 UGOS 网关鉴权（注入 Ugreen-User-* 头），不需要口令；浏览器直连才需要。 */
 function fromUgosGateway(request: IncomingMessage): boolean {
-  return Boolean(request.headers['ugreen-user-id'])
+  if (request.headers['ugreen-user-id']) return true
+  // 网关也可能把第三方令牌原样透传下来（前端用 getThirdToken 取到后放在 Ugreen-Ttk 头）
+  const token = request.headers['ugreen-ttk']
+  return typeof token === 'string' && token.length > 0
 }
 
 function needsPassword(request: IncomingMessage): boolean {
