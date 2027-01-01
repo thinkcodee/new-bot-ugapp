@@ -166,6 +166,10 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
 
   const base = {
     isMac: false,
+    // AppBridge 的数据属性：UGOS 不提供上游 1.0.5 的 WebSocket 手机配对通道。
+    // 必须显式置空，否则 Proxy 会把它当成 bridge 方法返回一个函数，App 会据此渲染
+    // DeviceEntry，而它没有 subscribe，React 会在渲染期抛错并清空整个页面（白屏）。
+    mobileAccess: undefined,
     attachmentUrl: (filePath: string) => REMOTE_API.attachment + pathOf(filePath),
     miniAppUrl: (botId: string, miniAppId: string, version: number, dataAt: number | null) =>
       `${REMOTE_API.miniApp}${encodeURIComponent(botId)}/${encodeURIComponent(miniAppId)}/${version}?data=${dataAt ?? 0}`,

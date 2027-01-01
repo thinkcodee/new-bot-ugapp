@@ -1,5 +1,6 @@
 import { type ReactNode, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { APP_NAME } from '../shared/appIdentity'
 import type { AppBridge } from '../shared/bridge'
 import { type Language, locale, setLanguage } from '../shared/language'
 import { browserLanguage } from './browserLanguage'
@@ -92,6 +93,11 @@ function show(language: Language) {
 
 const root = document.getElementById('root')
 if (!root) throw new Error('index.html has no #root element')
+
+// React 在渲染期抛错会卸载整棵树，页面只剩空白。留下可读原因，便于定位而不是白屏。
+window.addEventListener('error', (event) => {
+  if (!root.textContent) root.textContent = strings().app.failure(APP_NAME, event.message)
+})
 
 try {
   const app = await environment()

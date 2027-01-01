@@ -13,6 +13,18 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0042] - 2027-01-01
+
+### 修复
+
+- **绿联 NAS 桌面原生窗口打开后一片空白**：上游 1.0.5 的 `App.tsx` 会读 `bridge.mobileAccess`（可选数据属性）来决定是否渲染新的设备管理入口；UGOS 的 bridge 用 Proxy 把任意属性都映射成 REST 方法，于是这个属性变成一个函数，`DeviceEntry` 被渲染，而它的 `bridge.subscribe` 并不存在，`useSubscription` 在渲染期抛 `TypeError: e is not a function`，React 卸载整棵树导致白屏。现在把 `mobileAccess` 在 UGOS bridge 上显式置为 `undefined`，符合「UGOS 有自己的手机端 UI、不用上游 WebSocket 配对通道」的设计。
+- 入口补一层 `error` 兜底：渲染期异常时显示可读的应用名与错误原因，不再直接白屏。
+
+### 测试
+
+- 新增 `src/ugnas/ugnasBridge.test.ts`（3 项）。其中数据属性清单由 `AppBridge` 的类型计算得出并用 `satisfies` 约束：上游以后新增可选对象字段时，编译期就会提醒 UGOS 侧补上对应处理，避免同类白屏回归。
+- 本地用无头浏览器以 1280×900 桌面尺寸复现并复验：修复前 `#root` 为空且抛出渲染异常，修复后桌面主界面完整渲染（侧栏、聊天、设置弹窗），无 JS 异常；手机尺寸分支保持正常。
+
 ## [1.0.6.0041] - 2027-01-01
 
 ### 修复
