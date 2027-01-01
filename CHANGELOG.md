@@ -13,7 +13,7 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
-## [1.0.6.0023] - 2027-01-01
+## [1.0.6.0025] - 2027-01-01
 
 ### 变更
 
