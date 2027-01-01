@@ -25,7 +25,9 @@ dynamic_port:
     inject:
       - type: env
         name: APP_HTTP_PORT
-  # web：手机/局域网浏览器直连端口（scope: all 表示可监听 0.0.0.0），直连需访问口令
+  # web：浏览器直连的备用端口（scope: all，可监听 0.0.0.0）。
+  # 应用默认**不监听**该端口，只有用户在设置页开启「Web 浏览器访问」时才使用；
+  # 端口 0 表示用这个系统分配的端口，也可由用户自定义其它端口。
   - key: web
     protocol: tcp
     scope: all
@@ -42,7 +44,7 @@ tag_types:
 depend_fw_version: "1.18.0.0000"
 support_migration: true
 allow_add_access_path: true
-# inner 原生窗口由 UGOS 网关鉴权（免口令）；浏览器直连（web 端口）需要访问口令，
+# inner 原生窗口由 UGOS 网关鉴权（免口令）；浏览器直连需要访问口令，
 # 口令由用户在应用设置页配置，运行时以同名环境变量注入后端。
 parameters:
   - key: UGNAS_ACCESS_TOKEN
@@ -56,28 +58,6 @@ parameters:
       zh-CN:
         name: 访问口令
         description: 可选。仅通过浏览器直连访问 NewBot 时需要输入；UGOS 桌面原生窗口无需口令。
-  - key: UGNAS_WEB_ENABLED
-    type: string
-    required: false
-    changeable: true
-    i18n:
-      en-US:
-        name: Enable Web Browser Access
-        description: Optional. Set to false to disable direct browser access via the web port (IP:port). Default true.
-      zh-CN:
-        name: 开启 Web 浏览器访问
-        description: 可选。设为 false 关闭浏览器直连（IP:端口）入口，默认开启。
-  - key: UGNAS_WEB_PORT
-    type: number
-    required: false
-    changeable: true
-    i18n:
-      en-US:
-        name: Web Browser Port
-        description: Optional. The port for direct browser access (1-65535). Leave empty to use the port assigned by UGOS.
-      zh-CN:
-        name: Web 浏览器端口
-        description: 可选。浏览器直连使用的端口（1-65535）。留空则使用 UGOS 系统分配的端口。
 install_risk:
   en-US: NewBot connects to the AI model services you configure over the internet.
   zh-CN: NewBot 需要访问您自行配置的 AI 模型服务，请确认已了解相关网络访问风险。

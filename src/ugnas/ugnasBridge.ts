@@ -59,6 +59,7 @@ export async function ugnasInfo(): Promise<UgnasInfo> {
 }
 
 const UgnasWorkspaceResult = z.object({ restartRequired: z.boolean(), root: z.string() })
+const UgnasWebResult = z.object({ ok: z.boolean(), webEnabled: z.boolean(), webPort: z.number().nullable() })
 
 /** 切换工作空间目录（只能选已授权挂载的目录）；改动在应用重启后生效。 */
 export async function ugnasSetWorkspace(root: string): Promise<z.infer<typeof UgnasWorkspaceResult>> {
@@ -70,6 +71,18 @@ export async function ugnasSetWorkspace(root: string): Promise<z.infer<typeof Ug
   })
   if (!response.ok) throw new Error(await reasonOf(response))
   return UgnasWorkspaceResult.parse(await response.json())
+}
+
+/** 开启/关闭 Web 浏览器访问，并指定端口（0 表示用系统分配的端口）；立即生效。 */
+export async function ugnasSetWeb(enabled: boolean, port?: number): Promise<z.infer<typeof UgnasWebResult>> {
+  const response = await fetch('/api/ugnas/web', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ enabled, ...(port === undefined ? {} : { port }) }),
+  })
+  if (!response.ok) throw new Error(await reasonOf(response))
+  return UgnasWebResult.parse(await response.json())
 }
 
 /** 提交访问口令，成功后服务端设置 HttpOnly 会话 Cookie。 */

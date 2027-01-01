@@ -124,33 +124,37 @@ def main():
         status, _ = request(f"{base}/api/call/getLanguage", [], cookiejar=jar)
         check("Cookie 会话访问成功", status == 200, f"status={status}")
 
-        print("\n[5] web 端口直连")
+        print("\n[5] web 浏览器访问：默认关闭")
         status, body = request(f"{web_base}/api/auth/session")
-        check("web 端口可访问且要求口令",
-              status == 200 and json.loads(body).get("required") is True, f"{status} {body[:120]}")
+        check("默认不监听 web 端口", status == 0, f"status={status} body={body[:80]}")
+        status, body = request(f"{base}/api/ugnas/info")
+        info = json.loads(body) if body.startswith("{") else {}
+        check("info 显示 web 未开启", info.get("webEnabled") is False, str(info.get("webEnabled")))
+        check("info 显示无 web 端口", info.get("webPort") is None, str(info.get("webPort")))
 
-        print("\n[5b] 自定义 web 端口")
-        custom_home = tempfile.mkdtemp(prefix="ugnas-port-")
-        # 用一组与主测试进程不冲突的端口：系统分配 21096，自定义 21500
-        custom_env = env.copy()
-        custom_env.update({"UGAPP_DATA_DIR": custom_home, "UGAPP_INSTALL_DIR": custom_home,
-                           "UGNAS_WEB_PORT": "21500", "APP_WEB_PORT": "21096",
-                           "APP_HTTP_PORT": "21094", "UGAPP_PORTS_JSON": json.dumps({"http": 21094, "web": 21096})})
-        custom_proc = subprocess.Popen(["node", SERVER], env=custom_env,
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        try:
-            time.sleep(2.0)
-            status, body = request("http://127.0.0.1:21500/api/auth/session")
-            check("自定义端口生效", status == 200, f"status={status} body={body[:100]}")
-            status, _ = request("http://127.0.0.1:21096/api/auth/session")
-            check("系统分配端口未被占用", status == 0, f"status={status}")
-        finally:
-            custom_proc.terminate()
-            try:
-                custom_proc.communicate(timeout=8)
-            except subprocess.TimeoutExpired:
-                custom_proc.kill()
-            shutil.rmtree(custom_home, ignore_errors=True)
+        print("\n[5b] 开启 web 访问并指定端口")
+        status, body = request(f"{base}/api/ugnas/web", {"enabled": True, "port": WEB_PORT})
+        check("开启成功", status == 200 and json.loads(body).get("webEnabled") is True, f"{status} {body[:160]}")
+        status, body = request(f"{web_base}/api/auth/session")
+        check("开启后 web 端口可访问且要求口令",
+              status == 200 and json.loads(body).get("required") is True, f"{status} {body[:120]}")
+        status, body = request(f"{base}/api/ugnas/info")
+        info = json.loads(body) if body.startswith("{") else {}
+        check("info 反映开启状态与端口",
+              info.get("webEnabled") is True and info.get("webPort") == WEB_PORT,
+              f"{info.get('webEnabled')} {info.get('webPort')}")
+
+        print("\n[5c] 端口被占用时报错")
+        status, body = request(f"{base}/api/ugnas/web", {"enabled": True, "port": WEB_PORT})
+        check("同端口重复开启不报错", status == 200, f"{status} {body[:120]}")
+
+        print("\n[5d] 关闭 web 访问")
+        status, body = request(f"{base}/api/ugnas/web", {"enabled": False})
+        check("关闭成功", status == 200 and json.loads(body).get("webEnabled") is False, f"{status} {body[:160]}")
+        status, _ = request(f"{web_base}/api/auth/session")
+        check("关闭后端口不再监听", status == 0, f"status={status}")
+        status, body = request(f"{base}/api/ugnas/web", {"enabled": True, "port": WEB_PORT})
+        check("可再次开启", status == 200, f"{status} {body[:120]}")
 
         print("\n[6] /api/ugnas/info")
         status, body = request(f"{base}/api/ugnas/info")

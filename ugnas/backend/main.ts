@@ -24,7 +24,7 @@ import type { HarnessEvent } from '../../shared/bridge'
 import { BYTES_KEY, REMOTE_API } from '../../shared/devices'
 import { setLanguage } from '../../shared/language'
 import { strings } from '../../shared/strings'
-import { readSettings, writeSettings } from './workspaceConfig'
+import { readSettings, writeSettings, type UgnasSettings } from './workspaceConfig'
 
 const FOLLOW_UP_TICK_MS = 30_000
 const PING_MS = 15_000
@@ -70,8 +70,7 @@ const INSTALL_DIR = process.env.UGAPP_INSTALL_DIR || path.resolve(BIN_DIR, '..')
 const WWW_DIR = process.env.UGNAS_WWW_DIR || path.join(INSTALL_DIR, 'www')
 const HOST = '127.0.0.1' // project.yaml dynamic_port.http.scope = loopback，由 UGOS 网关代理访问
 // inner 窗口由 UGOS 网关代理并注入用户信息（Ugreen-Ttk 鉴权），无需口令；
-// 浏览器直连（手机/局域网）走 web 端口，需要访问口令。
-const WEB_ENABLED = (process.env.UGNAS_WEB_ENABLED || 'true').trim().toLowerCase() !== 'false'
+// 浏览器直连（手机/局域网）走独立的 web 服务，需要访问口令。
 
 function dynamicHttpPort(): number {
   const direct = process.env.APP_HTTP_PORT || process.env.UGAPP_PORT_HTTP
@@ -86,12 +85,17 @@ function dynamicHttpPort(): number {
   return 21010
 }
 
-function dynamicWebPort(): number | undefined {
-  // 第二动态端口 web（scope: all）：供手机/局域网浏览器直连（可被设置关闭）
-  if (!WEB_ENABLED) return undefined
-  // 用户在应用设置里指定的自定义端口优先（防止与其它服务端口冲突）
-  const custom = Number(process.env.UGNAS_WEB_PORT)
-  if (Number.isInteger(custom) && custom > 0 && custom < 65536) return custom
+/** Node 系统错误码（如 EADDRINUSE），用于给用户可读的提示。 */
+function errorCode(error: unknown): string | undefined {
+  if (error && typeof error === 'object' && 'code' in error) {
+    const code: unknown = error.code
+    if (typeof code === 'string') return code
+  }
+  return undefined
+}
+
+/** 系统为浏览器直连分配的动态端口（project.yaml 的 web 端口组，scope: all）。 */
+function systemWebPort(): number | undefined {
   const direct = process.env.APP_WEB_PORT || process.env.UGAPP_PORT_WEB
   if (direct && /^\d+$/.test(direct)) return Number(direct)
   try {
@@ -99,13 +103,12 @@ function dynamicWebPort(): number | undefined {
     if (ports && typeof ports === 'object' && 'web' in ports && typeof ports.web === 'number' && ports.web > 0)
       return ports.web
   } catch {
-    // 解析失败则不开 web 端口
+    // 解析失败则没有可用端口
   }
   return undefined
 }
 
 const LISTEN_PORT = dynamicHttpPort()
-const WEB_PORT = dynamicWebPort()
 
 class HttpError extends Error {
   constructor(
@@ -346,7 +349,7 @@ function clearSessionCookie(response: ServerResponse) {
   response.setHeader('set-cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`)
 }
 
-function main() {
+async function main() {
   fs.mkdirSync(DATA_DIR, { recursive: true })
   const store = createStore(path.join(DATA_DIR, DATABASE_FILE))
   const locale = Intl.DateTimeFormat().resolvedOptions().locale
@@ -355,6 +358,14 @@ function main() {
   const streams = new Set<ServerResponse>()
   let followUpTimer: NodeJS.Timeout | undefined
   let isShuttingDown = false
+
+  // 浏览器直连入口（手机/局域网）：默认关闭，用户在设置页开启时才监听；
+  // 端口可自定义（0 表示用系统分配的动态端口），访问需要口令。
+  // inner 原生窗口走 UGOS 网关（127.0.0.1:LISTEN_PORT），由网关鉴权注入用户信息。
+  let webServer: http.Server | undefined
+  let webPortInUse: number | undefined
+
+  const webState = () => ({ enabled: Boolean(webServer), port: webPortInUse })
 
   const emit = (event: HarnessEvent) => {
     if (!DEVICE_EVENTS.has(event.kind)) return
@@ -411,8 +422,8 @@ function main() {
     // 前端「Web 浏览器访问」设置页的数据源：IP、端口、开关与授权的工作空间目录
     if (pathname === '/api/ugnas/info' && request.method === 'GET') {
       return sendJson(response, {
-        webEnabled: WEB_ENABLED,
-        webPort: WEB_PORT ?? null,
+        webEnabled: webState().enabled,
+        webPort: webState().port ?? null,
         // UGOS 网关对外端口（10023 http / 10024 https 由系统分配，nginx 代理到本应用）
         gatewayHttpPort: gatewayHttpPort(),
         addresses: lanAddresses(),
@@ -421,6 +432,20 @@ function main() {
         workspaceRoot: core.workspace.root,
         defaultWorkspaceRoot: path.join(DATA_DIR, LIBRARY_DIR),
       })
+    }
+
+    // 开启/关闭 Web 浏览器访问，并可指定端口（0 表示由系统自动分配）。
+    // 立即生效，无需重启应用。
+    if (pathname === '/api/ugnas/web' && request.method === 'POST') {
+      const body = z
+        .object({ enabled: z.boolean(), port: z.number().int().min(0).max(65535).optional() })
+        .parse(JSON.parse(await bodyOf(request, 8192)))
+      const next = { ...readSettings(DATA_DIR), webEnabled: body.enabled }
+      if (body.port !== undefined) next.webPort = body.port
+      writeSettings(DATA_DIR, next)
+      const state = await setWebAccess(next)
+      if (state.error) throw new HttpError(409, state.error)
+      return sendJson(response, { ok: true, webEnabled: state.enabled, webPort: state.port ?? null })
     }
 
     // 切换工作空间目录：只能选已授权挂载的目录（shared/ 下的软链）或恢复默认
@@ -544,17 +569,47 @@ function main() {
     process.stdout.write(`[ugnas] home=${HOME} data=${DATA_DIR} www=${WWW_DIR}\n`)
   })
 
-  // 浏览器直连入口（手机/局域网）：独立端口、0.0.0.0 监听，访问需要口令。
-  // inner 原生窗口走 UGOS 网关（127.0.0.1:LISTEN_PORT），由网关鉴权注入用户信息。
-  let webServer: http.Server | undefined
-  if (WEB_PORT) {
-    webServer = http.createServer((request, response) => {
+  // 浏览器直连入口的启停逻辑（定义在 handle 之后但由请求触发时调用，故提升声明即可）
+  /** 按配置启停浏览器直连服务；返回失败原因（如端口被占用）。 */
+  async function setWebAccess(settings: UgnasSettings): Promise<{ enabled: boolean; port?: number; error?: string }> {
+    if (!settings.webEnabled) {
+      if (webServer) {
+        await new Promise<void>((resolve) => webServer?.close(() => resolve()))
+        webServer = undefined
+        webPortInUse = undefined
+        process.stdout.write('[ugnas] web (browser direct) stopped\n')
+      }
+      return { enabled: false }
+    }
+    const target = settings.webPort && settings.webPort > 0 ? settings.webPort : systemWebPort()
+    if (!target) return { enabled: false, error: 'no_port_available' }
+    if (webServer && webPortInUse === target) return { enabled: true, port: target }
+    if (webServer) {
+      await new Promise<void>((resolve) => webServer?.close(() => resolve()))
+      webServer = undefined
+      webPortInUse = undefined
+    }
+    const server = http.createServer((request, response) => {
       handle(request, response).catch((error) => fail(response, error))
     })
-    webServer.listen(WEB_PORT, '0.0.0.0', () => {
-      process.stdout.write(`[ugnas] web (browser direct) listening on http://0.0.0.0:${WEB_PORT}\n`)
-    })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(target, '0.0.0.0', () => resolve())
+      })
+    } catch (error) {
+      const code = errorCode(error)
+      return { enabled: false, error: code === 'EADDRINUSE' ? 'port_in_use' : 'listen_failed' }
+    }
+    webServer = server
+    webPortInUse = target
+    process.stdout.write(`[ugnas] web (browser direct) listening on http://0.0.0.0:${target}\n`)
+    return { enabled: true, port: target }
   }
+
+  // 启动时按配置决定是否开启浏览器直连（默认关闭）
+  const initial = readSettings(DATA_DIR)
+  if (initial.webEnabled) await setWebAccess(initial)
 }
 
 main()

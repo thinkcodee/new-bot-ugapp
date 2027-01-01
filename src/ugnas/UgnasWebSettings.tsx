@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import type { AppBridge } from '../../shared/bridge'
 import { strings } from '../../shared/strings'
 import { Button } from '../ui/Button'
+import { Switch } from '../ui/Switch'
+import { TextInput } from '../ui/TextInput'
 import { COPIED_LABEL, useCopy } from '../ui/useCopy'
 import { SettingsPage, SettingsRow, SettingsSection } from '../settings/SettingsSection'
-import { ugnasInfo, ugnasSetWorkspace, type UgnasInfo } from './ugnasBridge'
+import { ugnasInfo, ugnasSetWeb, ugnasSetWorkspace, type UgnasInfo } from './ugnasBridge'
 
 interface Props {
   bridge: Pick<AppBridge, 'onEvent'>
@@ -20,17 +22,48 @@ function CopyField({ text }: { text: string }) {
   )
 }
 
-/** UGOS 专属设置页：Web 浏览器访问（IP/端口、口令开关说明）与工作空间目录挂载状态。 */
+/**
+ * UGOS 专属设置页。
+ *
+ * 「Web 浏览器访问」默认关闭：只有在这里打开开关，应用才会监听浏览器直连端口；
+ * 端口可留空（用系统分配的端口）或自定义，改动立即生效，无需重启。
+ */
 export function UgnasWebSettings({ bridge: _bridge }: Props) {
   const words = strings().ugnas.webSettings
   const [info, setInfo] = useState<UgnasInfo | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [portInput, setPortInput] = useState('')
 
   useEffect(() => {
-    ugnasInfo().then(setInfo, (cause) => setError(cause instanceof Error ? cause.message : String(cause)))
+    ugnasInfo().then(
+      (data) => {
+        setInfo(data)
+        setPortInput(data.webPort ? String(data.webPort) : '')
+      },
+      (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
+    )
   }, [])
+
+  const refresh = async () => setInfo(await ugnasInfo())
+
+  const applyWeb = async (enabled: boolean, port?: number) => {
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await ugnasSetWeb(enabled, port)
+      await refresh()
+      setNotice(enabled ? words.enabledNotice : words.disabledNotice)
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : String(cause)
+      setError(reason === 'port_in_use' ? words.portInUse : reason === 'no_port_available' ? words.noPort : reason)
+      await refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const changeWorkspace = async (root: string) => {
     setBusy(true)
@@ -39,7 +72,7 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
     try {
       await ugnasSetWorkspace(root)
       setNotice(words.restartHint)
-      setInfo(await ugnasInfo())
+      await refresh()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
@@ -47,42 +80,52 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
     }
   }
 
-  if (error && !info)
-    return (
-      <SettingsPage title={words.title}>
-        <SettingsSection title={words.title}>
-          <p className="text-sm text-danger">{error}</p>
-        </SettingsSection>
-      </SettingsPage>
-    )
   if (!info)
     return (
       <SettingsPage title={words.title}>
         <SettingsSection title={words.title}>
-          <p className="text-sm text-soft">{words.loading}</p>
+          <p className="text-sm text-soft">{error || words.loading}</p>
         </SettingsSection>
       </SettingsPage>
     )
 
   const primary = info.addresses[0] ?? 'NAS_IP'
-  const webUrl = info.webPort ? `http://${primary}:${info.webPort}` : ''
+  const webUrl = info.webEnabled && info.webPort ? `http://${primary}:${info.webPort}` : ''
   const gatewayUrl = info.gatewayHttpPort ? `http://${primary}:${info.gatewayHttpPort}` : ''
   const isDefaultWorkspace = info.workspaceRoot === info.defaultWorkspaceRoot
+  const portValue = Number(portInput)
+  const portValid = portInput.trim() === '' || (Number.isInteger(portValue) && portValue >= 1 && portValue <= 65535)
 
   return (
     <SettingsPage title={words.title}>
       <SettingsSection title={words.browserSection}>
         <SettingsRow id="ugnas-web-enabled" label={words.webEnabled} hint={words.webEnabledHint}>
-          <span className={info.webEnabled ? 'text-sm text-primary' : 'text-sm text-muted'}>
-            {info.webEnabled ? words.enabled : words.disabled}
-          </span>
+          <Switch
+            id="ugnas-web-enabled"
+            label={words.webEnabled}
+            isOn={info.webEnabled}
+            onChange={(isOn) => applyWeb(isOn, portValid && portValue ? portValue : undefined)}
+          />
         </SettingsRow>
-        {info.webEnabled && info.webPort && (
-          <SettingsRow id="ugnas-web-port" label={words.webPort} hint={words.webPortHint}>
-            <code className="rounded-md bg-bubble px-2 py-1 text-sm">{info.webPort}</code>
-          </SettingsRow>
-        )}
-        {info.webEnabled && info.webPort && (
+        <SettingsRow id="ugnas-web-port" label={words.webPort} hint={words.webPortHint}>
+          <div className="flex items-center gap-2">
+            <TextInput
+              id="ugnas-web-port"
+              value={portInput}
+              inputMode="numeric"
+              placeholder={words.autoPort}
+              onChange={(event) => setPortInput(event.target.value)}
+              className="h-9 w-28 rounded-md font-mono"
+            />
+            <Button
+              disabled={busy || !portValid || !info.webEnabled}
+              onClick={() => applyWeb(true, portValid && portValue ? portValue : 0)}
+            >
+              {words.applyPort}
+            </Button>
+          </div>
+        </SettingsRow>
+        {webUrl && (
           <SettingsRow id="ugnas-web-url" label={words.webUrl} hint={words.webUrlHint}>
             <CopyField text={webUrl} />
           </SettingsRow>
@@ -107,6 +150,8 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
             <CopyField text={gatewayUrl} />
           </SettingsRow>
         )}
+        {notice && <p className="px-5 pb-3 text-sm text-primary">{notice}</p>}
+        {error && <p className="px-5 pb-3 text-sm text-danger">{error}</p>}
       </SettingsSection>
 
       <SettingsSection title={words.workspaceSection}>
@@ -138,8 +183,6 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
                 {words.resetDefault}
               </Button>
             )}
-            {notice && <span className="text-sm text-primary">{notice}</span>}
-            {error && <span className="text-sm text-danger">{error}</span>}
           </div>
         </SettingsRow>
         <SettingsRow id="ugnas-shared-dir" label={words.sharedDir} hint={words.sharedDirHint}>
