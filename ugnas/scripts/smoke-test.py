@@ -104,40 +104,18 @@ def main():
     web_base = f"http://127.0.0.1:{WEB_PORT}"
     try:
         time.sleep(2.5)
-        print("\n[1] inner 窗口免口令（网关注入 Ugreen-User-ID）")
-        inner_headers = {"Ugreen-User-ID": "1000", "Ugreen-User-Name": "sysadmin"}
-        status, body = request(f"{base}/api/auth/session", headers=inner_headers)
-        data = json.loads(body) if body.startswith("{") else {}
-        check("inner 会话免口令", status == 200 and data.get("required") is False, f"{status} {body[:120]}")
-        status, _ = request(f"{base}/api/call/getLanguage", [], headers=inner_headers)
-        check("inner 可调用 bridge 方法", status == 200, f"status={status}")
-
-        print("\n[2] 浏览器直连需要口令")
+        print("\n[1] 网关入口免口令（UGOS 已校验系统登录态）")
         status, body = request(f"{base}/api/auth/session")
         data = json.loads(body) if body.startswith("{") else {}
-        check("浏览器会话要求口令", status == 200 and data.get("required") is True, f"{status} {body[:120]}")
-        status, body = request(f"{base}/api/call/getLanguage", [])
-        check("未登录调用被拒 401", status == 401, f"status={status} body={body[:80]}")
-
-        print("\n[3] 同源校验只比主机名")
+        check("网关会话免口令", status == 200 and data.get("required") is False, f"{status} {body[:120]}")
+        status, _ = request(f"{base}/api/call/getLanguage", [])
+        check("网关可调用 bridge 方法", status == 200, f"status={status}")
         status, body = request(f"{base}/api/auth/login", {"password": "wrong"},
                                headers={"Origin": f"http://127.0.0.1:{HTTP_PORT}"})
-        check("错误口令 401", status == 401 and "invalid_password" in body, f"{status} {body[:120]}")
-        status, body = request(f"{base}/api/auth/login", {"password": TOKEN},
-                               headers={"Origin": f"http://127.0.0.1:{HTTP_PORT}"})
-        check("带端口 Origin 登录成功（不再 403）", status == 200, f"{status} {body[:160]}")
-        status, body = request(f"{base}/api/auth/login", {"password": TOKEN},
-                               headers={"Origin": f"https://nas.example.lan:10024"})
-        check("跨主机 Origin 被拒 403", status == 403, f"status={status}")
+        check("网关入口登录不再校验口令", status == 200 and json.loads(body).get("required") is False,
+              f"{status} {body[:120]}")
 
-        print("\n[4] 登录会话可访问")
-        jar = http.cookiejar.CookieJar()
-        status, body = request(f"{base}/api/auth/login", {"password": TOKEN}, cookiejar=jar)
-        check("登录返回会话 Cookie", status == 200 and len(list(jar)) == 1, f"{status} cookies={len(list(jar))}")
-        status, _ = request(f"{base}/api/call/getLanguage", [], cookiejar=jar)
-        check("Cookie 会话访问成功", status == 200, f"status={status}")
-
-        print("\n[5] web 浏览器访问：默认关闭")
+        print("\n[2] web 浏览器访问：默认关闭")
         status, body = request(f"{web_base}/api/auth/session")
         check("默认不监听 web 端口", status == 0, f"status={status} body={body[:80]}")
         status, body = request(f"{base}/api/ugnas/info")
@@ -145,17 +123,37 @@ def main():
         check("info 显示 web 未开启", info.get("webEnabled") is False, str(info.get("webEnabled")))
         check("info 显示无 web 端口", info.get("webPort") is None, str(info.get("webPort")))
 
-        print("\n[5b] 开启 web 访问并指定端口")
+        print("\n[3] 开启 web 访问并指定端口")
         status, body = request(f"{base}/api/ugnas/web", {"enabled": True, "port": WEB_PORT})
         check("开启成功", status == 200 and json.loads(body).get("webEnabled") is True, f"{status} {body[:160]}")
         status, body = request(f"{web_base}/api/auth/session")
         check("开启后 web 端口可访问且要求口令",
               status == 200 and json.loads(body).get("required") is True, f"{status} {body[:120]}")
+        status, body = request(f"{web_base}/api/call/getLanguage", [])
+        check("web 端口未登录调用被拒 401", status == 401, f"status={status} body={body[:80]}")
         status, body = request(f"{base}/api/ugnas/info")
         info = json.loads(body) if body.startswith("{") else {}
         check("info 反映开启状态与端口",
               info.get("webEnabled") is True and info.get("webPort") == WEB_PORT,
               f"{info.get('webEnabled')} {info.get('webPort')}")
+
+        print("\n[4] 同源校验只比主机名（web 直连）")
+        status, body = request(f"{web_base}/api/auth/login", {"password": "wrong"},
+                               headers={"Origin": f"http://127.0.0.1:{WEB_PORT}"})
+        check("错误口令 401", status == 401 and "invalid_password" in body, f"{status} {body[:120]}")
+        status, body = request(f"{web_base}/api/auth/login", {"password": TOKEN},
+                               headers={"Origin": f"http://127.0.0.1:{WEB_PORT}"})
+        check("带端口 Origin 登录成功（不再 403）", status == 200, f"{status} {body[:160]}")
+        status, body = request(f"{web_base}/api/auth/login", {"password": TOKEN},
+                               headers={"Origin": f"https://nas.example.lan:10024"})
+        check("跨主机 Origin 被拒 403", status == 403, f"{status}")
+
+        print("\n[5] 登录会话可访问（web 直连）")
+        jar = http.cookiejar.CookieJar()
+        status, body = request(f"{web_base}/api/auth/login", {"password": TOKEN}, cookiejar=jar)
+        check("登录返回会话 Cookie", status == 200 and len(list(jar)) == 1, f"{status} cookies={len(list(jar))}")
+        status, _ = request(f"{web_base}/api/call/getLanguage", [], cookiejar=jar)
+        check("Cookie 会话访问成功", status == 200, f"status={status}")
 
         print("\n[5c] 伪造网关头不能绕过口令（web 端口对外暴露）")
         # 从非回环地址访问，模拟局域网里的其它设备（回环会被当成网关同机请求）

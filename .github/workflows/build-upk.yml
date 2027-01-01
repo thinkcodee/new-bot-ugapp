@@ -46,7 +46,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates curl xz-utils git patchelf
+            ca-certificates curl xz-utils git patchelf python3
           rm -rf /var/lib/apt/lists/*
 
       - name: Checkout
@@ -116,7 +116,12 @@ jobs:
       - name: Verify UGOS Core SDK integration
         run: |
           set -euo pipefail
-          node ugnas/scripts/verify-sdk.mjs
+          npx vitest run src/ugnas/ugosSdk.test.ts
+
+      - name: Smoke test the UGOS backend
+        run: |
+          set -euo pipefail
+          python3 ugnas/scripts/smoke-test.py
 
       - name: Package source and generate SHA-256 checksums
         id: collect

@@ -71,7 +71,8 @@ const safeStorage = {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', secretKey(), iv)
     const encrypted = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()])
-    return Buffer.concat([Buffer.from('v1:'), Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64')])
+    const packed = Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString('base64')
+    return Buffer.concat([Buffer.from('v1:'), Buffer.from(packed, 'utf8')])
   },
   decryptString: (encrypted: Buffer): string => {
     const raw = encrypted.toString('utf8')

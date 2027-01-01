@@ -36,7 +36,7 @@ function hostWindow(): HostCapacity | undefined {
  * 判断自己是否在宿主里）。**不能用 `window.CloudWindow_` 判断**：SDK 在没有宿主时也会自己
  * 创建一个实例（`window.CloudWindow_ ||= new CloudWindow()`），浏览器直连时它同样存在。
  */
-export function inUgosWindow(): boolean {
+function inUgosWindow(): boolean {
   if (typeof window === 'undefined') return false
   const client = Reflect.get(window, 'isClient')
   if (client === true) return true

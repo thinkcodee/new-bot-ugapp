@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { HarnessEvent, AppBridge } from '../../shared/bridge'
 import { REMOTE_API } from '../../shared/devices'
 import { encodeBytes, reasonOf, type ConnectionStore } from '../remote/remoteBridge'
-import { inUgosWindow, ugosThirdToken } from './ugosSdk'
+import { ugosThirdToken } from './ugosSdk'
 
 const UgnasSessionSchema = z.object({ required: z.boolean(), authenticated: z.boolean() })
 const UgnasInfoSchema = z.object({
@@ -29,23 +29,12 @@ interface UgnasSession {
 export type UgnasInfo = z.infer<typeof UgnasInfoSchema>
 
 /**
- * 是否运行在 UGOS 桌面原生窗口（open_type: inner）。
- * 依据是宿主注入的 CloudWindow 单例；浏览器直连（web 端口）没有它。
- */
-export { inUgosWindow } from './ugosSdk'
-
-/**
- * 宿主鉴权头：inner 窗口需带 `Ugreen-Ttk` 令牌，网关校验后才向后端注入用户信息。
+ * 宿主鉴权头：原生窗口带 `Ugreen-Ttk` 令牌，网关据此确认系统登录态。
  * 浏览器直连没有令牌，返回空对象（那条路径用访问口令 + Cookie）。
  */
 async function ugosAuthHeaders(): Promise<Record<string, string>> {
   const token = await ugosThirdToken()
   return token ? { 'Ugreen-Ttk': token } : {}
-}
-
-/** 应用运行环境：inner 原生窗口（网关鉴权免口令）或浏览器直连（需口令）。 */
-export async function ugnasEnvironment(): Promise<'ugos-window' | 'browser'> {
-  return inUgosWindow() ? 'ugos-window' : 'browser'
 }
 
 /** 查询是否需要访问口令以及当前浏览器是否已建立会话（Cookie 由浏览器自动携带）。 */

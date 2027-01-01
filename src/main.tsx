@@ -21,20 +21,14 @@ async function environment(): Promise<ReactNode> {
     return <Migration />
   }
   if (import.meta.env.VITE_UGNAS === 'true') {
-    const { createUgnasBridge, ugnasSession, ugnasEnvironment } = await import('./ugnas/ugnasBridge')
-    const { ugosThirdToken } = await import('./ugnas/ugosSdk')
+    const { createUgnasBridge, ugnasSession } = await import('./ugnas/ugnasBridge')
     show(browserLanguage())
-    // UGOS 原生窗口（inner）：先用 JS-SDK 取第三方令牌（网关校验后才会注入用户信息），免口令进入；
-    // 浏览器直连（手机/局域网 web 端口）：没有宿主能力，先完成访问口令校验再建立事件流。
-    const environment = await ugnasEnvironment()
-    if (environment === 'ugos-window') {
-      await ugosThirdToken()
-    } else {
-      const session = await ugnasSession()
-      if (session.required && !session.authenticated) {
-        const { UgnasLogin } = await import('./ugnas/UgnasLogin')
-        return <UgnasLogin onSuccess={() => location.reload()} />
-      }
+    // UGOS 网关入口（桌面原生窗口、手机原生窗口、经网关的浏览器）由系统鉴权，免口令；
+    // 浏览器直连 web 端口才需要访问口令。后端用 required 告知，前端不必猜运行环境。
+    const session = await ugnasSession()
+    if (session.required && !session.authenticated) {
+      const { UgnasLogin } = await import('./ugnas/UgnasLogin')
+      return <UgnasLogin onSuccess={() => location.reload()} />
     }
     const { bridge, connection, isPhone } = createUgnasBridge()
     const [language, saved, needsOnboarding] = await Promise.all([

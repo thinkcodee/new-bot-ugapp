@@ -241,21 +241,22 @@ function authenticated(request: IncomingMessage): boolean {
 }
 
 /**
- * 判断请求是否来自 UGOS 网关（已由系统完成鉴权）。
+ * 请求来自哪个入口。
  *
- * 只有从 **回环地址** 进来的请求才信任网关注入的头：网关与应用同机，走 127.0.0.1。
- * 浏览器直连的 web 端口监听 0.0.0.0，任何人都能伪造 `Ugreen-User-ID` / `Ugreen-Ttk`，
- * 若不加这层判断就能绕过访问口令。
+ * - `gateway`：UGOS 网关转发的应用端口（PC 原生窗口、手机端原生窗口、经网关的浏览器）。
+ *   这个端口只在 NAS 本机与局域网可达，且网关本身要求 UGOS 登录态。
+ * - `web`：浏览器直连端口，监听 0.0.0.0，任何人都能访问，因此需要访问口令。
  */
-function fromUgosGateway(request: IncomingMessage): boolean {
-  const address = request.socket.remoteAddress || ''
-  const isLoopback = address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
-  if (!isLoopback) return false
-  return Boolean(request.headers['ugreen-user-id'])
-}
+type Entry = 'gateway' | 'web'
 
-function needsPassword(request: IncomingMessage): boolean {
-  return Boolean(ACCESS_TOKEN) && !fromUgosGateway(request)
+/**
+ * 浏览器直连是否需要访问口令。
+ *
+ * 网关入口免口令：UGOS 网关已经校验了系统登录态，原生窗口不该再问一次口令。
+ * 直连端口面向整个局域网，必须凭口令才能读应用里的数据。
+ */
+function needsPassword(entry: Entry): boolean {
+  return entry === 'web' && Boolean(ACCESS_TOKEN)
 }
 
 /** 同源校验：解析 Origin 的主机名与 Host 头比较（忽略协议与端口，兼容网关 Host 重写）。 */
@@ -407,10 +408,10 @@ async function main() {
   followUpTimer = setInterval(checkFollowUps, FOLLOW_UP_TICK_MS)
 
   const server = http.createServer((request, response) => {
-    handle(request, response).catch((error) => fail(response, error))
+    handle(request, response, 'gateway').catch((error) => fail(response, error))
   })
 
-  async function handle(request: IncomingMessage, response: ServerResponse) {
+  async function handle(request: IncomingMessage, response: ServerResponse, entry: Entry) {
     if (isShuttingDown) throw new HttpError(503, 'Shutting down')
     const url = new URL(request.url ?? '/', `http://${request.headers.host || 'localhost'}`)
     const pathname = url.pathname
@@ -424,9 +425,12 @@ async function main() {
     const origin = request.headers.origin
     if (request.method === 'POST' && origin && !isSameHost(origin, request.headers.host))
       throw new HttpError(403, 'Same-origin only')
-    // 会话管理：inner 窗口由 UGOS 网关注入用户信息（已登录），浏览器直连需要访问口令
+    // 会话管理：网关入口由系统鉴权，浏览器直连需要访问口令
     if (pathname === '/api/auth/session' && request.method === 'GET')
-      return sendJson(response, { required: needsPassword(request), authenticated: authenticated(request) })
+      return sendJson(response, {
+        required: needsPassword(entry),
+        authenticated: authenticated(request),
+      })
 
     // 前端「Web 浏览器访问」设置页的数据源：IP、端口、开关与授权的工作空间目录
     if (pathname === '/api/ugnas/info' && request.method === 'GET') {
@@ -476,7 +480,7 @@ async function main() {
     }
 
     if (pathname === '/api/auth/login' && request.method === 'POST') {
-      if (!needsPassword(request)) return sendJson(response, { ok: true, required: false })
+      if (!needsPassword(entry)) return sendJson(response, { ok: true, required: false })
       if (tooManyLogins(request)) throw new HttpError(429, 'Too many attempts')
       const body = z.object({ password: z.string() }).parse(JSON.parse(await bodyOf(request, 4096)))
       if (!equalSecret(body.password, ACCESS_TOKEN)) {
@@ -498,8 +502,8 @@ async function main() {
       return sendJson(response, { ok: true })
     }
 
-    // inner 窗口（经网关，已注入 Ugreen-User-*）免口令；浏览器直连需已登录会话
-    if (!fromUgosGateway(request) && !authenticated(request)) throw new HttpError(401, 'Unauthorized')
+    // 浏览器直连需已登录会话；网关入口由 UGOS 系统鉴权，放行
+    if (needsPassword(entry) && !authenticated(request)) throw new HttpError(401, 'Unauthorized')
 
     // UGOS 网关校验后可注入当前登录用户信息，便于后续做多用户隔离与审计
     if (request.headers['ugreen-user-id'])
@@ -599,7 +603,7 @@ async function main() {
       webPortInUse = undefined
     }
     const server = http.createServer((request, response) => {
-      handle(request, response).catch((error) => fail(response, error))
+      handle(request, response, 'web').catch((error) => fail(response, error))
     })
     try {
       await new Promise<void>((resolve, reject) => {
