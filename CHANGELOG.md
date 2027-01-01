@@ -13,6 +13,13 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0035] - 2027-01-01
+
+### 新增
+
+- `ugnas/scripts/upk_extract.py`：解包绿联 UPK（`UGREEN-PKG-FORMAT`：外层 gzip→tar，内层 XZ→tar），可先确认包里是什么再安装。
+- `ugnas/scripts/upk_install.sh`：在容器里把 UPK 装进 `@appstore` —— 替换 `bin/` 与 `www/`，保留 UGOS 生成的符号链接（`cache`/`data`/`log`）与 `init.d`、`server.d`，并把 `config.json` 的版本更新为包里带的那一个。应用中心只接受应用 ID 安装，本地包走这条路。
+
 ## [1.0.6.0034] - 2027-01-01
 
 ### 修复
