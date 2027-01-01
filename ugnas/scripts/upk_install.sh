@@ -7,6 +7,7 @@
 # 用法（在 NAS 容器内）：
 #   sh install.sh <app_id> <upk 路径> <解包脚本路径>
 # 容器需要挂载：/appstore（@appstore）、/work（脚本与 UPK 所在目录）
+# 容器需要 python3：解包与合并 config.json 都用它，应用自带的 node 不依赖宿主 glibc。
 set -eu
 
 APP_ID="$1"
@@ -40,16 +41,22 @@ chown -R 501:uucp "$TARGET/www" 2>/dev/null || true
 rm -rf "$TARGET/bin.bak" "$TARGET/www.bak"
 
 echo "[install] 更新 config.json 的版本"
-"$TARGET/bin/node" -e '
-const fs = require("fs")
-const [target, source] = process.argv.slice(1)
-const current = JSON.parse(fs.readFileSync(target, "utf8"))
-const incoming = JSON.parse(fs.readFileSync(source, "utf8"))
-current.version = incoming.version
-current.iconModifyTimeSec = Math.floor(Date.now() / 1000)
-fs.writeFileSync(target, JSON.stringify(current, null, 2))
-console.log("[install] version:", current.version.version)
-' "$TARGET/config.json" "$APP_DIR/config.json"
+python3 - "$TARGET/config.json" "$APP_DIR/config.json" <<'PY'
+import json
+import sys
+import time
+
+target_path, source_path = sys.argv[1], sys.argv[2]
+with open(target_path, encoding="utf-8") as handle:
+    current = json.load(handle)
+with open(source_path, encoding="utf-8") as handle:
+    incoming = json.load(handle)
+current["version"] = incoming["version"]
+current["iconModifyTimeSec"] = int(time.time())
+with open(target_path, "w", encoding="utf-8") as handle:
+    json.dump(current, handle, ensure_ascii=False, indent=2)
+print("[install] version:", current["version"]["version"])
+PY
 
 echo "[install] 完成"
 ls -la "$TARGET"
