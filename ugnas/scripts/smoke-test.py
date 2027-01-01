@@ -193,6 +193,19 @@ def main():
         status, body = request(f"{base}/api/ugnas/workspace", {"root": ""})
         check("恢复默认可用", status == 200, f"status={status} body={body[:120]}")
 
+        print("\n[7b] 可选参数按 Electron IPC 语义还原")
+        # JSON.stringify(['chief', undefined]) 会写成 ["chief",null]，后端 .optional() 会拒绝；
+        # 前端改用 $undefined 标记，后端还原成 undefined，真正的 null 仍按 null 处理。
+        undefined_arg = {"$undefined": True}
+        status, body = request(f"{base}/api/call/historyPage", ["chief", undefined_arg])
+        check("historyPage 的 before 可省略", status == 200, f"{status} {body[:200]}")
+        status, body = request(f"{base}/api/call/panel", ["chief", undefined_arg])
+        check("panel 的 scope 可省略", status == 200, f"{status} {body[:200]}")
+        status, body = request(f"{base}/api/call/historyPage", ["chief", None])
+        check("真正的 null 仍被拒绝", status == 400 and "received null" in body, f"{status} {body[:200]}")
+        status, body = request(f"{base}/api/call/historyPage", ["chief", 1])
+        check("显式 before 参数仍可用", status == 200, f"{status} {body[:160]}")
+
         print("\n[8] 静态资源")
         status, body = request(f"{base}/")
         check("首页可访问", status == 200 and "<html" in body.lower(), f"status={status}")

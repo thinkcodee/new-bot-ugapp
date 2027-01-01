@@ -9,6 +9,15 @@
 /** JSON 没有字节：附件的 Uint8Array 在调用参数里以 { [BYTES_KEY]: base64 } 传。 */
 export const BYTES_KEY = '$bytes'
 
+/**
+ * JSON 也没有 undefined：可选参数以 { [UNDEFINED_KEY]: true } 传。
+ * Electron IPC 用结构化克隆，bridge 的可选参数能保持 undefined；REST 若直接 JSON.stringify，
+ * 数组里的 undefined 会变成 null，而后端 handler 的 `.optional()` 不接受 null（如 historyPage 的
+ * before、panel 的 scope），一进聊天就报 "expected number, received null"。
+ * 真正的 null 仍然按 null 传，语义与桌面端一致（如 ModelChoice.nullable()）。
+ */
+export const UNDEFINED_KEY = '$undefined'
+
 export const REMOTE_API = {
   events: '/api/events', // GET: server-sent HarnessEvents
   call: '/api/call/', // POST /api/call/<bridge method> with the arguments as a JSON array

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BYTES_KEY } from '../../shared/ugnasProtocol'
+import { BYTES_KEY, UNDEFINED_KEY } from '../../shared/ugnasProtocol'
 import { strings } from '../../shared/strings'
 
 /**
@@ -26,10 +26,20 @@ export async function reasonOf(response: Response): Promise<string> {
 }
 
 /** An attachment's bytes have to travel as text: base64, in a named field. */
-export function encodeBytes(_key: string, value: unknown) {
+function encodeBytes(_key: string, value: unknown) {
   if (!(value instanceof Uint8Array)) return value
   let binary = ''
   for (let start = 0; start < value.length; start += BASE64_CHUNK)
     binary += String.fromCharCode(...value.subarray(start, start + BASE64_CHUNK))
   return { [BYTES_KEY]: btoa(binary) }
+}
+
+/**
+ * The replacer for a bridge call's argument array: keep optional arguments and bytes distinct from JSON's null.
+ * Only gaps in arrays are marked; an object's undefined properties stay omitted as JSON normally does,
+ * otherwise a marker could land in a field the handler validates as an optional string.
+ */
+export function encodeArguments(this: unknown, key: string, value: unknown) {
+  if (value === undefined) return Array.isArray(this) ? { [UNDEFINED_KEY]: true } : undefined
+  return encodeBytes(key, value)
 }

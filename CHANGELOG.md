@@ -13,6 +13,18 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0041] - 2027-01-01
+
+### 修复
+
+- **手机端一进聊天就报「Could not read the chat: expected number, received null」**：上游 1.0.5 的聊天分页 `historyPage(botId, before?)` 等接口带可选参数，Electron IPC 用结构化克隆能保留 `undefined`；UGOS 原生窗口走 REST，`JSON.stringify` 把参数数组里的 `undefined` 写成 `null`，后端 `z.number().int().positive().optional()` 不接受 null，首次读取聊天即失败。协议改为用 `$undefined` 标记可选参数，后端还原成 `undefined`；对象里本就会被 JSON 省略的 `undefined` 属性行为不变，真正的 `null` 仍按 null 传给需要它的接口（如可空的模型选择）。
+- 同类可选参数一并覆盖，例如 `panel(botId, scope?)`；新增的 bridge 方法自动走同一条编码路径。
+
+### 测试
+
+- 新增 `src/ugnas/ugnasWire.test.ts`（5 项），覆盖可选参数、null、对象属性与附件字节的编码。
+- `ugnas/scripts/smoke-test.py` 新增「可选参数按 Electron IPC 语义还原」分组（4 项），验证省略、显式参数与真正的 null 三种情形。
+
 ## [1.0.6.0040] - 2027-01-01
 
 ### 变更

@@ -21,7 +21,7 @@ import { createStore } from '../../harness/store'
 import { isPdf } from '../../shared/attachment'
 import { app as electronApp } from 'electron'
 import type { HarnessEvent } from '../../shared/bridge'
-import { BYTES_KEY, REMOTE_API } from '../../shared/ugnasProtocol'
+import { BYTES_KEY, REMOTE_API, UNDEFINED_KEY } from '../../shared/ugnasProtocol'
 import { setLanguage } from '../../shared/language'
 import { strings } from '../../shared/strings'
 import { libraryFileResponse } from './libraryResponse'
@@ -121,9 +121,20 @@ class HttpError extends Error {
 }
 
 const EncodedBytes = z.object({ [BYTES_KEY]: z.string() })
+const EncodedUndefined = z.object({ [UNDEFINED_KEY]: z.literal(true) })
 const reviveBytes = (_key: string, value: unknown) => {
   const encoded = EncodedBytes.safeParse(value)
   return encoded.success ? Buffer.from(encoded.data[BYTES_KEY], 'base64') : value
+}
+
+/** A bridge call's arguments, with the optional ones put back as `undefined` like Electron IPC would. */
+function reviveArgument(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(reviveArgument)
+  return EncodedUndefined.safeParse(value).success ? undefined : value
+}
+
+function reviveArguments(parsed: unknown[]): unknown[] {
+  return parsed.map(reviveArgument)
 }
 
 async function bodyOf(request: IncomingMessage, maxBytes: number): Promise<string> {
@@ -538,7 +549,8 @@ async function main() {
       const method = pathname.slice(REMOTE_API.call.length)
       const handler = Object.hasOwn(handlers, method) ? handlers[method] : undefined
       if (!handler) throw new HttpError(404, `${method} is not available on UGOS`)
-      const args = z.array(z.unknown()).parse(JSON.parse(await bodyOf(request, MAX_BODY_BYTES), reviveBytes))
+      const parsed = z.array(z.unknown()).parse(JSON.parse(await bodyOf(request, MAX_BODY_BYTES), reviveBytes))
+      const args = reviveArguments(parsed)
       return sendJson(response, (await handler(...args)) ?? null)
     }
 

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { HarnessEvent, AppBridge } from '../../shared/bridge'
 import { REMOTE_API } from '../../shared/ugnasProtocol'
-import { encodeBytes, reasonOf, type ConnectionStore } from './ugnasWire'
+import { encodeArguments, reasonOf, type ConnectionStore } from './ugnasWire'
 import { ugosThirdToken } from './ugosSdk'
 
 const UgnasSessionSchema = z.object({ required: z.boolean(), authenticated: z.boolean() })
@@ -115,7 +115,7 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
     const response = await fetch(REMOTE_API.call + method, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...(await ugosAuthHeaders()) },
-      body: JSON.stringify(args, encodeBytes),
+      body: JSON.stringify(args, encodeArguments),
     }).catch(() => null)
     if (!response) {
       setConnection('offline')
