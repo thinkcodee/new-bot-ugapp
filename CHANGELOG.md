@@ -13,6 +13,12 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0036] - 2027-01-01
+
+### 修复
+
+- `ugnas/scripts/upk_install.sh` 改用 python3 合并 `config.json`：应用自带的 node 链接的是 glibc，在 alpine 容器里跑不起来，脚本会停在写版本之前。
+
 ## [1.0.6.0035] - 2027-01-01
 
 ### 新增
