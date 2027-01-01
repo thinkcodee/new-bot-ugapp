@@ -240,12 +240,18 @@ function authenticated(request: IncomingMessage): boolean {
   return equalSecret(request.headers['x-ugnas-token'], ACCESS_TOKEN)
 }
 
-/** inner 窗口的请求由 UGOS 网关鉴权（注入 Ugreen-User-* 头），不需要口令；浏览器直连才需要。 */
+/**
+ * 判断请求是否来自 UGOS 网关（已由系统完成鉴权）。
+ *
+ * 只有从 **回环地址** 进来的请求才信任网关注入的头：网关与应用同机，走 127.0.0.1。
+ * 浏览器直连的 web 端口监听 0.0.0.0，任何人都能伪造 `Ugreen-User-ID` / `Ugreen-Ttk`，
+ * 若不加这层判断就能绕过访问口令。
+ */
 function fromUgosGateway(request: IncomingMessage): boolean {
-  if (request.headers['ugreen-user-id']) return true
-  // 网关也可能把第三方令牌原样透传下来（前端用 getThirdToken 取到后放在 Ugreen-Ttk 头）
-  const token = request.headers['ugreen-ttk']
-  return typeof token === 'string' && token.length > 0
+  const address = request.socket.remoteAddress || ''
+  const isLoopback = address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
+  if (!isLoopback) return false
+  return Boolean(request.headers['ugreen-user-id'])
 }
 
 function needsPassword(request: IncomingMessage): boolean {

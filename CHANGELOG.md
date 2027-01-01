@@ -13,6 +13,12 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0033] - 2027-01-01
+
+### 修复
+
+- **安全修复**：浏览器直连端口对外监听时，之前会信任请求里的 `Ugreen-User-ID` / `Ugreen-Ttk` 头，任何人都能伪造它们绕过访问口令。现在只信任**来自回环地址**（127.0.0.1，即 UGOS 网关与应用同机）的请求头；web 端口上的伪造头一律无效，仍需口令登录。
+
 ## [1.0.6.0031] - 2027-01-01
 
 ### 修复

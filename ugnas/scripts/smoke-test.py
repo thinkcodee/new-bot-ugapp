@@ -63,6 +63,19 @@ def request(url, data=None, headers=None, cookiejar=None, method=None):
         return 0, str(e)
 
 
+def local_lan_ip():
+    """本机的一个非回环 IPv4 地址（用来模拟局域网里的其它设备访问）。"""
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip if not ip.startswith("127.") else ""
+    except OSError:
+        return ""
+
+
 def main():
     if not os.path.exists(SERVER):
         print(f"missing {SERVER}; run node ugnas/scripts/build-backend.mjs first")
@@ -144,9 +157,18 @@ def main():
               info.get("webEnabled") is True and info.get("webPort") == WEB_PORT,
               f"{info.get('webEnabled')} {info.get('webPort')}")
 
-        print("\n[5c] 端口被占用时报错")
-        status, body = request(f"{base}/api/ugnas/web", {"enabled": True, "port": WEB_PORT})
-        check("同端口重复开启不报错", status == 200, f"{status} {body[:120]}")
+        print("\n[5c] 伪造网关头不能绕过口令（web 端口对外暴露）")
+        # 从非回环地址访问，模拟局域网里的其它设备（回环会被当成网关同机请求）
+        lan_ip = local_lan_ip()
+        if not lan_ip:
+            print("  SKIP  未找到非回环地址，跳过伪造头检查")
+        else:
+            status, body = request(f"http://{lan_ip}:{WEB_PORT}/api/call/getLanguage", [],
+                                   headers={"Ugreen-User-ID": "1000", "Ugreen-Ttk": "forged"})
+            check("伪造 Ugreen-User-ID 被拒 401", status == 401, f"status={status} body={body[:80]}")
+            status, body = request(f"http://{lan_ip}:{WEB_PORT}/api/auth/session", headers={"Ugreen-User-ID": "1000"})
+            data = json.loads(body) if body.startswith("{") else {}
+            check("伪造头仍要求口令", data.get("required") is True, body[:120])
 
         print("\n[5d] 关闭 web 访问")
         status, body = request(f"{base}/api/ugnas/web", {"enabled": False})
