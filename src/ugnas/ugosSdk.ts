@@ -19,6 +19,9 @@ const HostWindowSchema = z.custom<HostCapacity>(
 
 const ThirdTokenSchema = z.object({ third_token: z.string().optional() })
 
+/** 取第三方令牌的超时（毫秒）：宿主无响应时快速失败，不拖慢页面加载。 */
+const TOKEN_TIMEOUT_MS = 3_000
+
 /** 从 window 上取宿主单例（window.CloudWindow_ 就是 CloudWindow 实例），避免类型断言。 */
 function hostWindow(): HostCapacity | undefined {
   if (typeof window === 'undefined') return undefined
@@ -28,11 +31,22 @@ function hostWindow(): HostCapacity | undefined {
 
 /**
  * 是否运行在 UGOS 桌面原生窗口。
- * 判断依据是宿主注入的 `CloudWindow_` 单例（浏览器直连时不存在），比看 UA 更可靠。
+ *
+ * 判断依据是宿主注入的 `window.isClient`（SDK 内部也用 `window.isClient || top.window.isClient`
+ * 判断自己是否在宿主里）。**不能用 `window.CloudWindow_` 判断**：SDK 在没有宿主时也会自己
+ * 创建一个实例（`window.CloudWindow_ ||= new CloudWindow()`），浏览器直连时它同样存在。
  */
 export function inUgosWindow(): boolean {
   if (typeof window === 'undefined') return false
-  return Boolean(hostWindow())
+  const client = Reflect.get(window, 'isClient')
+  if (client === true) return true
+  // 部分宿主版本只在 top 上标记
+  try {
+    if (window.top && window.top !== window) return Reflect.get(window.top, 'isClient') === true
+  } catch {
+    // 跨域访问 top 会抛错，忽略
+  }
+  return false
 }
 
 let initPromise: Promise<void> | undefined
@@ -65,7 +79,7 @@ export async function ugosThirdToken(): Promise<string | undefined> {
       const host = hostWindow()
       if (!host) return undefined
       try {
-        const info = await host?.useCapacity('getThirdToken')
+        const info = await host?.useCapacity('getThirdToken', undefined, TOKEN_TIMEOUT_MS)
         const parsed = ThirdTokenSchema.safeParse(info)
         const token = parsed.success ? parsed.data.third_token : undefined
         return token && token.length > 0 ? token : undefined

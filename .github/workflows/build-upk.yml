@@ -101,6 +101,11 @@ jobs:
           ./ugnas/scripts/build.sh
           ls -lh ugnas/build_dir/pkgs/upk/
 
+      - name: Verify UGOS Core SDK integration
+        run: |
+          set -euo pipefail
+          node ugnas/scripts/verify-sdk.mjs
+
       - name: Package source and generate SHA-256 checksums
         id: collect
         env:
