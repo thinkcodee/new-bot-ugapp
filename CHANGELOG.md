@@ -13,6 +13,20 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0034] - 2027-01-01
+
+### 修复
+
+- 修复在 **UGOS 手机端原生窗口**打开应用时只显示「请先在电脑浏览器打开…完成模型服务配置与欢迎引导」的引导页、无法在手机上直接使用的问题。此前手机端走 `PhoneApp` 分支，而该分支没有模型配置与引导能力，只要尚未完成过引导就只能跳去桌面浏览器。
+  - 新增 `src/ugnas/UgnasMobileSetup.tsx`：手机端原生窗口内的三步引导 —— 连接模型服务（填 API Key、选对话模型）、给主助手起名并告知称呼、挑选团队（也可跳过）。
+  - 引导完成后把新助手写回侧边栏（`saveSidebar`），桌面端随即可见，两端共用同一份数据。
+  - 浏览器直连（手机或其它设备访问 web 端口）走同一条路径，同样能在手机浏览器里完成配置，不必再开电脑。
+
+### 变更
+
+- README 改为上游约定的文件名（`README.md` 为英文、`README.zh-CN.md` 为中文），并补齐许可文件链接，修复仓库检查项。
+- `src/ugnas/UgnasWebSettings.tsx` 的初始读取改用 `useReadOnMount`，`isPhoneLayout` 不再对外导出。
+
 ## [1.0.6.0033] - 2027-01-01
 
 ### 修复

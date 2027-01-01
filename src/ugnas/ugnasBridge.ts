@@ -213,7 +213,7 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
  * 是否手机端布局：优先看 UA（手机浏览器/UGOS 手机客户端），窄屏窗口也算。
  * 实时计算，窗口缩放或横竖屏切换后立即生效。
  */
-export function isPhoneLayout(): boolean {
+function isPhoneLayout(): boolean {
   if (typeof window === 'undefined') return false
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)) return true
   return window.innerWidth < 768

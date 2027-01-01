@@ -46,8 +46,9 @@ async function environment(): Promise<ReactNode> {
     // 手机端使用精简的 PhoneApp，PC 端使用完整的 App（含设置、资料库等）
     if (isPhone) {
       if (needsOnboarding) {
-        const { UgnasSetupNotice } = await import('./ugnas/UgnasSetupNotice')
-        return <UgnasSetupNotice onRetry={() => location.reload()} />
+        // 手机端原生窗口自己完成引导：连接模型服务、起名、组建团队，不必跳去桌面浏览器
+        const { UgnasMobileSetup } = await import('./ugnas/UgnasMobileSetup')
+        return <UgnasMobileSetup bridge={bridge} onDone={() => location.reload()} />
       }
       const [{ PhoneApp }, { INITIAL_SIDEBAR }] = await Promise.all([
         import('./PhoneApp'),

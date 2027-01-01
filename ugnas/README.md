@@ -10,6 +10,7 @@ UGOS 网关 (proxy_path: api, UGREENlink 远程访问)
    ├── www/                     # rootfs_common/www：Vite 构建的 React 前端
    │     ├── 宽屏 -> App         # PC 完整版（含设置、资料库、定时任务）
    │     └── 窄屏 -> PhoneApp    # 手机端精简版
+   │           └── 未完成引导 -> UgnasMobileSetup   # 手机端自己配置模型服务并组建团队
    └── /api/* -> 127.0.0.1:$APP_HTTP_PORT
          ├── GET/POST /api/auth/*      # 访问口令登录、会话查询与登出
          ├── POST /api/call/<method>   # AppBridge 全量 RPC
@@ -23,8 +24,10 @@ UGOS 网关 (proxy_path: api, UGREENlink 远程访问)
 - `start_cmd` 必须写**绝对路径**（`/var/packages/{app_id}` 是安装目录的软链接）：应用启动后工作目录会被设为安装目录下的 `data` 子目录，相对路径会按工作目录解析，导致 node 报 `Cannot find module '.../bin/server.mjs'`。
 - 后端复用上游 `electron/handlers.ts`、`harness/*`、`shared/*`；构建时用 rolldown alias 将 `electron` / `electron-updater` 替换为 `ugnas/backend/*-shim.ts`，因此上游核心逻辑无需 fork 修改。
 - `safeStorage` 兼容层使用 `UGAPP_DATA_DIR/.credential.key`（AES-256-GCM，0600）保护模型服务 API Key。
-- `project.yaml` 使用 `dynamic_port`（系统分配 `APP_HTTP_PORT`）+ `proxy_path: api` + `open_type: tab`：PC 浏览器、手机浏览器与 UGREENlink 远程访问共用同一入口。
-- 按官方《应用打开方式》与《登录认证》文档，`tab` 模式不能使用 UGOS Core 的 `getThirdToken` 鉴权，因此应用自行实现访问口令与会话管理。
+- `project.yaml` 使用 `dynamic_port`（系统分配 `APP_HTTP_PORT`）+ `proxy_path: api` + `open_type: inner`：桌面与手机都在 UGOS 的原生窗口内打开，由系统网关鉴权。
+- `inner` 模式可以用 UGOS Core 的 `getThirdToken`：前端取到 `Ugreen-Ttk` 令牌随每个请求带上，网关校验通过后向后端注入 `Ugreen-User-*`，因此**原生窗口免访问口令**。
+- 浏览器直连走单独的 `web` 端口（默认关闭，用户在设置页按需开启并可自定义端口），这条路径没有宿主能力，需要访问口令 + HttpOnly Cookie。
+- 后端只在**来自回环地址**的请求上信任网关注入的头：web 端口监听 `0.0.0.0`，任何人都能伪造 `Ugreen-User-ID` / `Ugreen-Ttk`，不加这层判断就能绕过口令。
 
 ## 构建（Debian 12 / GitHub Actions）
 
@@ -59,15 +62,15 @@ BUILD=1 ./ugnas/scripts/build.sh
 2. 下载授权文件，重命名为 `ugdev.sig`，放到设备管理员用户的 `个人文件夹/ugdev.sig`（不要放子目录）。
 3. UGOS 1.16.0.0000+ 还需在「应用中心 > 设置 > 应用开发设置」点击**授权**完成整机授权。
 4. 在应用中心手动安装与设备架构匹配的 `.upk`（x86_64 NAS 用 amd64，ARM NAS 用 arm64）。
-5. 打开应用：PC 端在桌面/浏览器打开；手机端可通过 UGOS 手机客户端或 UGREENlink 域名打开。
-6. 若需要访问口令保护，在「应用中心 → 应用设置 → 访问口令」中设置并重启应用；此后浏览器首次打开需输入口令，登录状态通过 `HttpOnly` Cookie 保持 7 天。脚本调用也可继续携带 `X-Ugnas-Token` 请求头。
-7. 首次使用在 PC 端「设置 → 模型服务」配置 API Key；随后手机端即可共享同一份数据对话。
+5. 打开应用：桌面点图标在 UGOS 内以独立窗口打开；手机端用 UGOS 手机客户端打开。两者都在原生窗口内运行，**免访问口令**。
+6. 首次使用会进入引导：连接模型服务（填自己的 API Key）、给主助手起名、挑选团队。**PC 端与手机端都能独立完成**，不必换到另一台设备。
+7. 若需要用浏览器访问，在应用内「设置 → Web 浏览器访问」打开开关（默认关闭，立即生效），可自定义端口；此后浏览器首次打开需输入访问口令，登录状态通过 `HttpOnly` Cookie 保持 7 天。脚本调用也可继续携带 `X-Ugnas-Token` 请求头。
 
 日志：`/var/packages/com.personal.thinkcodee.newbot/log/com.personal.thinkcodee.newbot.log`
 
 ## 已知限制与注意事项
 
-- `open_type: tab` 不使用 UGOS JS-SDK（`getThirdToken` 不可用），不能依赖系统桌面登录态；访问口令通过 `project.yaml` 的 `parameters` 配置并注入 `UGNAS_ACCESS_TOKEN` 环境变量，未配置时不对应用内数据做口令校验，请按需设置。会话 Cookie 因局域网可能使用 HTTP 访问而未加 `Secure` 标志，仅建议在可信局域网或 UGREENlink HTTPS 入口下使用。
+- 浏览器直连不经过 UGOS 网关，因此那条路径需要访问口令：口令通过 `project.yaml` 的 `parameters` 配置并注入 `UGNAS_ACCESS_TOKEN` 环境变量，未配置时不对应用内数据做口令校验，请按需设置。会话 Cookie 因局域网可能使用 HTTP 访问而未加 `Secure` 标志，仅建议在可信局域网或 UGREENlink HTTPS 入口下使用。
 - 原生文件选择对话框（`pickChatImage`、`pickSkill`）、桌面通知与 Electron 自动更新在 NAS 上不可用；应用升级由绿联应用中心管理。
-- 手机端以 `PhoneApp` 呈现，模型服务与系统设置请在 PC 端配置（后续可按需增加手机端设置页）。
+- 手机端以 `PhoneApp` 呈现（窄屏自动切换），模型服务配置与欢迎引导可在手机端完成；资料库、定时任务与连接器等完整设置仍需在 PC 端使用。
 - 数据存放在 `UGAPP_DATA_DIR`（即 `/volumeN/@appdata/com.personal.thinkcodee.newbot`），包含 NewBot 的 `app.db`、`data/library` 与凭证密钥；卸载应用会删除该目录，请提前导出备份。

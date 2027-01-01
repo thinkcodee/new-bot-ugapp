@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { AppBridge } from '../../shared/bridge'
 import { strings } from '../../shared/strings'
 import { Button } from '../ui/Button'
 import { Switch } from '../ui/Switch'
 import { TextInput } from '../ui/TextInput'
 import { COPIED_LABEL, useCopy } from '../ui/useCopy'
+import { useReadOnMount } from '../ui/useReadOnMount'
 import { SettingsPage, SettingsRow, SettingsSection } from '../settings/SettingsSection'
 import { ugnasInfo, ugnasSetWeb, ugnasSetWorkspace, type UgnasInfo } from './ugnasBridge'
 
@@ -36,15 +37,14 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
   const [notice, setNotice] = useState('')
   const [portInput, setPortInput] = useState('')
 
-  useEffect(() => {
-    ugnasInfo().then(
-      (data) => {
-        setInfo(data)
-        setPortInput(data.webPort ? String(data.webPort) : '')
-      },
-      (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
-    )
-  }, [])
+  useReadOnMount(
+    () => ugnasInfo(),
+    (data) => {
+      setInfo(data)
+      setPortInput(data.webPort ? String(data.webPort) : '')
+    },
+    (cause) => setError(cause instanceof Error ? cause.message : String(cause)),
+  )
 
   const refresh = async () => setInfo(await ugnasInfo())
 
