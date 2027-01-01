@@ -68,6 +68,17 @@ BUILD=1 ./ugnas/scripts/build.sh
 
 日志：`/var/packages/com.personal.thinkcodee.newbot/log/com.personal.thinkcodee.newbot.log`
 
+## 实机自检
+
+`ugnas/scripts/gateway-probe.mjs` 在 NAS 上跑一遍用户实际会走的路：经网关免口令、模型服务能存能读能删（凭证加密的整条链路）。
+
+```bash
+# 应用已安装并运行，在容器里跑（挂载 @appstore 以便用应用自带的 node）
+node gateway-probe.mjs [网关端口]   # 端口默认 10023
+```
+
+`ugnas/scripts/smoke-test.py` 是本地跑的端到端测试：网关入口免口令、浏览器直连要口令、伪造网关头绕不过口令、工作空间切换、优雅退出。CI 里也会跑。
+
 ## 本地安装（不走应用中心）
 
 绿联应用中心只接受**应用 ID** 安装，本地 `.upk` 文件装不进去（`unc app install` 也不收路径或 URL）。要用本地文件更新设备，走容器落文件：

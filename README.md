@@ -32,7 +32,7 @@ This repository publishes the **native UGOS UPK application** of [NewBot](https:
 - **Native UPK for UGOS**: follows the official UPK spec with a dynamic port (`APP_HTTP_PORT`) and gateway proxy (`proxy_path: api`), compatible with UGREENlink remote access.
 - **Both architectures**: builds `amd64` (x86_64 NAS) and `arm64` (ARM NAS), each bundling its own Node.js 24 runtime — nothing extra to install on the NAS.
 - **Desktop + mobile**: wide screens load the full `App`, narrow screens load `PhoneApp`, both sharing the same data.
-- **Optional access password**: configure a password in the app settings to require login in the browser, with the session kept in an `HttpOnly` cookie.
+- **Optional access password**: it guards the direct browser port only — configure a password in the app settings and a phone or another device has to log in when it opens the app in a browser (the session lives in an `HttpOnly` cookie). The UGOS gateway authenticates the desktop and phone native windows with the system login, so they need no password.
 - **Data stays on your NAS**: chats, library files and encrypted API credentials live under `UGAPP_DATA_DIR`.
 
 ## Download and verify
@@ -88,7 +88,7 @@ See [ugnas/README.md](./ugnas/README.md) for porting architecture and runtime de
 
 ## Known limitations
 
-- `open_type: tab` does not use the UGOS JS-SDK (`getThirdToken` is unavailable); the optional access password is injected via app settings. Use a trusted LAN or UGREENlink HTTPS when no password is set.
+- The access password protects only the direct browser port (it listens on 0.0.0.0, for the whole LAN). Anything opened through the UGOS gateway — the desktop native window, the phone native window — is authenticated by the system login and needs no password. Without a password the direct port does not guard the data, so use it on a trusted LAN or over UGREENlink HTTPS.
 - Native file pickers, desktop notifications and Electron auto-update are unavailable on NAS; upgrade via App Center or the Releases page.
 - Mobile uses `PhoneApp` (switched in on narrow screens) and can complete the model setup and the welcome guide on its own; the library, scheduled routines and connectors still need PC.
 - Uninstalling the app removes `UGAPP_DATA_DIR` — back up your chats and library first.

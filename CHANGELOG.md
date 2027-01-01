@@ -13,6 +13,28 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0038] - 2027-01-01
+
+### 新增
+
+- `ugnas/scripts/gateway-probe.mjs`：实机自检脚本，在 NAS 上验证用户实际会走的路 —— 经网关免口令、模型服务能存能读能删（凭证加密的整条链路）。
+
+### 文档
+
+- 说明访问口令的作用范围：只保护浏览器直连的端口；经 UGOS 网关打开的桌面原生窗口、手机原生窗口由系统登录态鉴权。
+
+## [1.0.6.0037] - 2027-01-01
+
+### 修复
+
+- **模型服务保存失败**：在 PC 浏览器、移动端和原生窗口里配置模型服务都报「Could not safely save model.bin，原文件已保留」。原因是 UGOS 的 `safeStorage` 兼容层把加密结果先转成 base64 字符串、再交给 `Buffer.concat`，后者只接受 Buffer，抛出的 `ERR_INVALID_ARG_TYPE` 被统一转成了这句提示。现在加密结果按字节拼装，保存与读回都正常。
+- **原生窗口反复要求访问口令**：UGOS 网关在当前固件上不会把用户信息注入应用（转发时会剥掉 `Ugreen-Ttk`，也不会补 `Ugreen-User-ID`），所以请求无法被识别为已鉴权，原生窗口每次打开都要再输一次口令。改为按入口区分：**经 UGOS 网关的入口（桌面原生窗口、手机原生窗口、经网关的浏览器）由系统登录态鉴权，免口令**；只有面向局域网的浏览器直连端口才需要访问口令。
+
+### 变更
+
+- UGOS Core SDK 的接入校验从打包产物改为测源码（`src/ugnas/ugosSdk.test.ts`），不再依赖打包器把代码分到哪个 chunk。
+- 冒烟测试接入 GitHub Actions，覆盖网关免口令与直连要口令这两条路径。
+
 ## [1.0.6.0036] - 2027-01-01
 
 ### 修复
