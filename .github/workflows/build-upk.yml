@@ -82,21 +82,30 @@ jobs:
           echo "version=$(grep -m1 '^version:' ugnas/project.yaml | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           echo "full_version=${FULL_VER}" >> "$GITHUB_OUTPUT"
 
-      - name: Apply version from tag
+      - name: Apply version and build number from tag
         if: startsWith(github.ref, 'refs/tags/v')
+        id: tagged
         run: |
-          # 标签形如 v1.0.4：只覆盖三段版本号，构建号仍由 --build 控制
+          set -euo pipefail
+          # 标签形如 v1.0.4 或 v1.0.4.0003：
+          #   - 前三段覆盖 project.yaml 的 version；
+          #   - 第四段（若有）覆盖构建号，否则构建号仍由 --build 控制。
           VER="${GITHUB_REF_NAME#v}"
+          BUILD="${inputs.build:-${GITHUB_RUN_NUMBER}}"
           if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             sed -i -E "s/^version: .*/version: ${VER}/" ugnas/project.yaml
+          elif [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            sed -i -E "s/^version: .*/version: ${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}/" ugnas/project.yaml
+            BUILD="${BASH_REMATCH[4]}"
           else
-            echo "tag ${GITHUB_REF_NAME} is not x.y.z, keeping resolved version"
+            echo "tag ${GITHUB_REF_NAME} is not a version, keeping resolved version"
           fi
           grep '^version:' ugnas/project.yaml
+          echo "build=${BUILD}" >> "$GITHUB_OUTPUT"
 
       - name: Build amd64 and arm64 UPK packages
         env:
-          BUILD: ${{ inputs.build || github.run_number }}
+          BUILD: ${{ steps.tagged.outputs.build || inputs.build || github.run_number }}
         run: |
           ./ugnas/scripts/build.sh
           ls -lh ugnas/build_dir/pkgs/upk/
@@ -109,7 +118,7 @@ jobs:
       - name: Package source and generate SHA-256 checksums
         id: collect
         env:
-          BUILD_INPUT: ${{ inputs.build }}
+          BUILD_INPUT: ${{ steps.tagged.outputs.build || inputs.build }}
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
