@@ -98,7 +98,8 @@ jobs:
             sed -i -E "s/^version: .*/version: ${VER}/" ugnas/project.yaml
           elif [[ "$VER" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
             sed -i -E "s/^version: .*/version: ${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}/" ugnas/project.yaml
-            BUILD="${BASH_REMATCH[4]}"
+            # ugcli pads the build number to four digits itself; a padded one would be read as octal
+            BUILD="$((10#${BASH_REMATCH[4]}))"
           else
             echo "tag ${GITHUB_REF_NAME} is not a version, keeping resolved version"
           fi

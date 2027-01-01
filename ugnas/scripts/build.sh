@@ -8,7 +8,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 UGCLI="${UGCLI:-ugcli}"
+# ugcli 读构建号时按八进制解析，0034 会变成 28，所以这里去掉前导零
 BUILD="${BUILD:-1}"
+BUILD="$((10#$BUILD))"
 export ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 if [ ! -d node_modules ]; then
