@@ -16,8 +16,8 @@ interface Props {
 function CopyField({ text }: { text: string }) {
   const [copied, copy] = useCopy()
   return (
-    <div className="flex items-center gap-2">
-      <code className="rounded-md bg-bubble px-2 py-1 text-sm">{text}</code>
+    <div className="flex min-w-0 items-center gap-2">
+      <code className="min-w-0 rounded-md bg-bubble px-2 py-1 text-sm break-all">{text}</code>
       <Button onClick={() => copy(text)}>{copied ? COPIED_LABEL[copied] : strings().connectors.detail.copy}</Button>
     </div>
   )
@@ -142,9 +142,16 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
             </div>
           </SettingsRow>
         )}
-        <SettingsRow id="ugnas-password" label={words.password} hint={words.passwordHint}>
-          <span className="text-sm text-soft">{words.passwordValue}</span>
-        </SettingsRow>
+        <SettingsRow
+          id="ugnas-password"
+          label={words.password}
+          hint={
+            <>
+              <p>{words.passwordHint}</p>
+              <p className="mt-1">{words.passwordValue}</p>
+            </>
+          }
+        />
         {gatewayUrl && (
           <SettingsRow id="ugnas-gateway-url" label={words.gatewayUrl} hint={words.gatewayUrlHint}>
             <CopyField text={gatewayUrl} />
@@ -155,13 +162,20 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
       </SettingsSection>
 
       <SettingsSection title={words.workspaceSection}>
-        <SettingsRow id="ugnas-workspace-current" label={words.workspaceCurrent} hint={words.workspaceCurrentHint}>
-          <code className="rounded-md bg-bubble px-2 py-1 text-sm">{info.workspaceRoot}</code>
-        </SettingsRow>
+        <SettingsRow
+          id="ugnas-workspace-current"
+          label={words.workspaceCurrent}
+          hint={
+            <>
+              <p>{words.workspaceCurrentHint}</p>
+              <code className="mt-1 block font-mono break-all">{info.workspaceRoot}</code>
+            </>
+          }
+        />
         <SettingsRow id="ugnas-shared-entries" label={words.mountedDirs} hint={words.mountedDirsHint}>
-          <div className="flex flex-col items-start gap-2">
+          <div className="flex flex-col items-end gap-2">
             {info.sharedEntries.length > 0 ? (
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col items-end gap-1">
                 {info.sharedEntries.map((entry) => {
                   const target = `${info.sharedDir}/${entry}`
                   const selected = info.workspaceRoot === target
@@ -185,9 +199,16 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
             )}
           </div>
         </SettingsRow>
-        <SettingsRow id="ugnas-shared-dir" label={words.sharedDir} hint={words.sharedDirHint}>
-          <code className="rounded-md bg-bubble px-2 py-1 text-sm">{info.sharedDir}</code>
-        </SettingsRow>
+        <SettingsRow
+          id="ugnas-shared-dir"
+          label={words.sharedDir}
+          hint={
+            <>
+              <p>{words.sharedDirHint}</p>
+              <code className="mt-1 block font-mono break-all">{info.sharedDir}</code>
+            </>
+          }
+        />
       </SettingsSection>
     </SettingsPage>
   )

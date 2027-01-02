@@ -13,6 +13,20 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0044] - 2027-01-02
+
+### 修复
+
+- **设置页标签被挤成竖排**：「数据」页把 NAS 的完整路径放在右侧控件栏（`/var/packages/com.personal.thinkcodee.newbot/data/data`），宽度超过了可用空间，左栏被压到只剩一个字宽，于是「数据目录」四个字竖着排成一行、整张卡片高度失控。
+  - 布局组件 `SettingsRow` 加固：左栏 `flex-1` + `min-w-0`（可伸展、可收缩），右栏 `shrink` + `min-w-0`（自己收缩），整行 `flex-wrap`（放不下就换行而不是挤压标签）。
+  - 路径改到左栏说明区显示（与上游桌面版一致），并加 `break-all` 正常折行；「NAS 与浏览器访问」页的工作空间路径、挂载根目录、访问口令说明同样处理。
+  - 顺带修掉「备份与导出」「访问口令」两行把整段说明放右栏的同类隐患。
+
+### 测试
+
+- 新增 `src/settings/SettingsSection.test.tsx`（2 项）：断言造成竖排的那几条 CSS 约定（`flex-1` / `min-w-0` / `shrink` / `flex-wrap`）。jsdom 不做布局，所以断言的是类名契约；已双向验证——换成旧布局时测试会失败。
+- 本地无头浏览器以 1180×820 桌面尺寸实测「数据」页与「NAS 与浏览器访问」页：所有标签均为单行（高 21-23px），长路径在左栏正常折行，竖排嫌疑元素为空。
+
 ## [1.0.6.0043] - 2027-01-02
 
 ### 修复

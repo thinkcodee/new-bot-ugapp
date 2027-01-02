@@ -32,26 +32,45 @@ export function UgnasDataSettings({ onOpenWorkspace }: Props) {
   return (
     <SettingsPage title={words.title} intro={words.intro}>
       <SettingsSection title={words.location}>
-        <SettingsRow id="ugnas-data-dir" label={words.dataDir} hint={words.dataDirHint}>
-          <div className="flex items-center gap-2">
-            <code className="rounded-md bg-bubble px-2 py-1 text-sm">{info?.dataDir ?? words.loading}</code>
-            <Button disabled={!info} onClick={() => info && copy(info.dataDir)}>
-              {copied ? COPIED_LABEL[copied] : strings().connectors.detail.copy}
-            </Button>
-          </div>
+        <SettingsRow
+          id="ugnas-data-dir"
+          label={words.dataDir}
+          hint={
+            <>
+              <p>{words.dataDirHint}</p>
+              <code className="mt-1 block font-mono break-all">{info?.dataDir ?? words.loading}</code>
+            </>
+          }
+        >
+          <Button disabled={!info} onClick={() => info && copy(info.dataDir)}>
+            {copied ? COPIED_LABEL[copied] : strings().connectors.detail.copy}
+          </Button>
         </SettingsRow>
-        <SettingsRow id="ugnas-workspace-root" label={words.workspace} hint={words.workspaceHint}>
-          <code className="rounded-md bg-bubble px-2 py-1 text-sm">{info?.workspaceRoot ?? words.loading}</code>
-        </SettingsRow>
+        <SettingsRow
+          id="ugnas-workspace-root"
+          label={words.workspace}
+          hint={
+            <>
+              <p>{words.workspaceHint}</p>
+              <code className="mt-1 block font-mono break-all">{info?.workspaceRoot ?? words.loading}</code>
+            </>
+          }
+        />
         <SettingsRow id="ugnas-workspace-action" label={words.workspaceAction} hint={words.workspaceActionHint}>
           <Button onClick={onOpenWorkspace}>{words.openWorkspace}</Button>
         </SettingsRow>
       </SettingsSection>
 
       <SettingsSection title={words.backupSection}>
-        <SettingsRow label={words.backupTitle} hint={words.backupHint}>
-          <span className="text-sm text-muted">{words.backupManagedByNas}</span>
-        </SettingsRow>
+        <SettingsRow
+          label={words.backupTitle}
+          hint={
+            <>
+              <p>{words.backupHint}</p>
+              <p className="mt-1">{words.backupManagedByNas}</p>
+            </>
+          }
+        />
       </SettingsSection>
       {error && (
         <p role="alert" className="mt-4 px-1 text-sm text-danger">

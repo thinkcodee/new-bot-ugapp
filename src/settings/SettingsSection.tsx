@@ -40,19 +40,25 @@ interface RowProps {
   id?: string
   label: string
   hint?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }
 
+/**
+ * 一行设置：左边是标题与说明，右边是控件。
+ *
+ * 左栏按剩余空间伸展，控件自己收缩；控件放不下时整行换行，不会把左栏的标签挤成
+ * 竖排的一个字一个字。
+ */
 export function SettingsRow({ id, label, hint, children }: RowProps) {
   return (
-    <div className="flex items-center justify-between gap-8 px-5 py-4">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-2 px-5 py-4">
+      <div className="min-w-0 flex-1">
         <label htmlFor={id} className="block text-md text-ink">
           {label}
         </label>
         {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
       </div>
-      {children}
+      {children && <div className="flex min-w-0 shrink items-center justify-end gap-2">{children}</div>}
     </div>
   )
 }
