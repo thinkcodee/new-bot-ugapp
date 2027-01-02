@@ -13,6 +13,18 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0046] - 2027-01-02
+
+### 修复
+
+- **真机上授权目录仍然选不中**：绿联把授权目录做成软链 `shared/volume2/data/app/NewBot -> /volume2/data/app/NewBot`，链接目标是应用沙箱里的真实路径，与 `shared/` 自己的路径前缀完全不同。原来的安全校验比较 `realpath` 前缀，于是把**合法的授权目录误判成越权**，「设为工作空间」和手动填写都返回 `Not an authorized folder`。
+  - 改成以「实际授权目录清单」为白名单：软链按链接目标、真实目录按自身比较，同时接受它下面的子目录；`shared/` 与应用数据目录之外的路径仍然拒绝。
+  - 真机自检脚本改为动态解析 chunk 文件名（不再写死），避免每次构建都误判。
+
+### 测试
+
+- `smoke-test.py` 增加软链授权目录的场景（本地目录当链接目标），并覆盖「按相对路径选」「手动填软链目标绝对路径」「越权相对/绝对/未授权卷均被拒」，共 41 项全过。
+
 ## [1.0.6.0045] - 2027-01-02
 
 ### 修复

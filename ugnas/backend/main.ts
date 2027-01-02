@@ -304,7 +304,13 @@ interface SharedEntry {
   relative: string
 }
 
-/** 列出 shared/ 下所有可授权的目录（含下级），最多展开三层，避免无限递归。 */
+/**
+ * 列出 shared/ 下所有可授权的目录（含下级），最多展开三层，避免无限递归。
+ *
+ * 授权目录在 UGOS 上是软链（shared/volume2/data/app/NewBot -> /volume2/data/app/NewBot），
+ * 链接目标是应用沙箱里的真实路径，与 shared/ 的路径前缀完全不同，所以这里不做前缀
+ * 比较，而是把 shared/ 下的每一层都当成一个「可授权项」。
+ */
 function sharedEntries(): SharedEntry[] {
   const walk = (dir: string, relative: string, depth: number): SharedEntry[] => {
     if (depth > 3) return []
@@ -340,6 +346,23 @@ function sharedEntries(): SharedEntry[] {
     return found
   }
   return walk(SHARED_DIR, '', 0)
+}
+
+/**
+ * 判断某个目录是不是已授权的目录（或它的子目录）。
+ *
+ * 白名单来自 shared/ 下的实际条目：软链条目按链接目标比较，真实目录条目按它自己比较。
+ * 这样既能接受 shared/ 下的软链（目标在应用沙箱里是 /volume2/... 这种真实路径），
+ * 又不会放开 shared/ 之外的任意路径。
+ */
+function isAuthorizedFolder(target: string): boolean {
+  const entries = sharedEntries()
+  if (entries.length === 0) return false
+  for (const entry of entries) {
+    if (target === entry.path) return true
+    if (target.startsWith(entry.path + path.sep)) return true
+  }
+  return false
 }
 
 /** NAS 的局域网地址（IPv4，回环除外）：展示在设置页供浏览器输入。 */
@@ -529,12 +552,11 @@ async function main() {
         writeSettings(DATA_DIR, {})
         return sendJson(response, { ok: true, restartRequired: true, root: path.join(DATA_DIR, LIBRARY_DIR) })
       }
-      // 只允许 shared/ 下已授权的目录，或应用自己数据目录下的路径，防止越权访问任意路径
-      const realShared = fs.realpathSync(SHARED_DIR)
+      // 只允许已授权的目录（shared/ 下的条目）或应用数据目录下的路径，防止越权访问任意路径
       const realData = fs.realpathSync(DATA_DIR)
       let realTarget = ''
       if (next.startsWith('/')) {
-        // 手动填写的绝对路径：必须在 shared/ 或数据目录内
+        // 手动填写的绝对路径：必须是已授权目录或它的子目录
         try {
           realTarget = fs.realpathSync(next)
         } catch {
@@ -549,9 +571,8 @@ async function main() {
           throw new HttpError(400, 'Not an authorized folder')
         }
       }
-      const insideShared = realTarget === realShared || realTarget.startsWith(realShared + path.sep)
       const insideData = realTarget === realData || realTarget.startsWith(realData + path.sep)
-      if (!insideShared && !insideData) throw new HttpError(400, 'Not an authorized folder')
+      if (!insideData && !isAuthorizedFolder(realTarget)) throw new HttpError(400, 'Not an authorized folder')
       if (!fs.statSync(realTarget).isDirectory()) throw new HttpError(400, 'Not a folder')
       writeSettings(DATA_DIR, { workspaceRoot: realTarget })
       return sendJson(response, { ok: true, restartRequired: true, root: realTarget })

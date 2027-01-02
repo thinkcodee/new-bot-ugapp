@@ -84,8 +84,14 @@ def main():
     home = tempfile.mkdtemp(prefix="ugnas-smoke-")
     shared = os.path.join(home, "shared")
     os.makedirs(os.path.join(shared, "docs"), exist_ok=True)
-    # 真实 NAS 上授权目录是 bind mount 的真实目录（保留授权时的层级），这里也建一份
-    os.makedirs(os.path.join(shared, "volume2", "data", "app", "NewBot"), exist_ok=True)
+    # 真实 NAS 上授权目录是软链（shared/volume2/data/app/NewBot -> /volume2/data/app/NewBot），
+    # 链接目标在应用沙箱里是真实路径。这里用一个本地目录当目标，模拟同样的结构。
+    authorized = os.path.join(home, "volume2", "data", "app", "NewBot")
+    os.makedirs(authorized, exist_ok=True)
+    os.makedirs(os.path.join(shared, "volume2", "data", "app"), exist_ok=True)
+    link = os.path.join(shared, "volume2", "data", "app", "NewBot")
+    if not os.path.islink(link):
+        os.symlink(authorized, link)
     os.makedirs(os.path.join(home, "data"), exist_ok=True)
 
     env = os.environ.copy()
@@ -205,6 +211,9 @@ def main():
         check("越权绝对路径被拒 400", status == 400, f"status={status} body={body[:120]}")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": os.path.join(shared, "docs")})
         check("手动填写已授权路径成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
+        # 软链的绝对路径（应用沙箱里可见的真实目标）也要能选中
+        status, body = request(f"{base}/api/ugnas/workspace", {"root": os.path.join(home, "volume2", "data", "app", "NewBot")})
+        check("手动填写软链目标路径成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": ""})
         check("恢复默认可用", status == 200, f"status={status} body={body[:120]}")
 
