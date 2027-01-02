@@ -217,8 +217,60 @@ def main():
         status, body = request(f"{base}/api/ugnas/workspace", {"root": ""})
         check("恢复默认可用", status == 200, f"status={status} body={body[:120]}")
 
-        print("\n[7b] 可选参数按 Electron IPC 语义还原")
-        # JSON.stringify(['chief', undefined]) 会写成 ["chief",null]，后端 .optional() 会拒绝；
+        print("\n[7c] MCP 连接器（连接器页）")
+        # 连接器要保存带密钥的 MCP 配置：UGOS 用应用私有密钥做 safeStorage，
+        # 少了 getSelectedStorageBackend 时上游会抛「无法保护或读取 MCP 配置」。
+        mcp_config = json.dumps({
+            "mcpServers": {
+                "probe": {
+                    "url": "https://example.invalid/mcp",
+                    "type": "http",
+                    "headers": {"Authorization": "Bearer probe-secret"},
+                }
+            }
+        })
+        status, body = request(f"{base}/api/call/addMcpServers", [mcp_config])
+        check("可添加 MCP 服务器", status == 200, f"status={status} body={body[:200]}")
+        status, body = request(f"{base}/api/call/getMcpConfig", [])
+        view = json.loads(body) if body.startswith("{") else {}
+        names = [s.get("name") for s in view.get("servers", [])]
+        check("MCP 服务器已保存", "probe" in names, str(names)[:200])
+        # 配置里的密钥要加密落盘，明文不能出现在文件里
+        mcp_file = os.path.join(home, "mcp.json")
+        raw = ""
+        if os.path.exists(mcp_file):
+            with open(mcp_file, encoding="utf-8") as handle:
+                raw = handle.read()
+        check("MCP 配置已加密落盘", "probe-secret" not in raw and "encryptedMcp" in raw,
+              raw[:120])
+
+        print("\n[7d] 技能安装（NAS 上没有文件选择框）")
+        # 已授权目录里的技能文件夹要能被列出来
+        skill_dir = os.path.join(authorized, "probe-skill")
+        os.makedirs(skill_dir, exist_ok=True)
+        with open(os.path.join(skill_dir, "SKILL.md"), "w", encoding="utf-8") as handle:
+            handle.write("---\nname: probe-skill\ndescription: a probe skill\n---\n\nhello\n")
+        status, body = request(f"{base}/api/ugnas/skills")
+        found = json.loads(body) if body.startswith("{") else {}
+        paths = [s.get("path") for s in found.get("skills", [])]
+        # macOS 上 /var 会解析成 /private/var，所以按尾部比较
+        check("列出已授权目录里的技能", any(p.endswith("probe-skill") for p in paths), str(paths)[:200])
+        # 前端提交选中的路径，后端存起来给文件对话框读
+        status, body = request(f"{base}/api/ugnas/pick", {"path": skill_dir})
+        check("提交技能路径成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
+        pick_file = os.path.join(home, ".pending-pick")
+        picked = ""
+        if os.path.exists(pick_file):
+            with open(pick_file, encoding="utf-8") as handle:
+                picked = handle.read().strip()
+        check("后端已记录待选路径", picked.endswith("probe-skill"), picked[:120])
+        # 越权路径不能提交
+        status, body = request(f"{base}/api/ugnas/pick", {"root": "/etc"})
+        check("越权路径被拒 400", status == 400, f"{status} {body[:120]}")
+        status, body = request(f"{base}/api/ugnas/pick", {"path": "/etc"})
+        check("越权绝对路径被拒 400", status == 400, f"{status} {body[:120]}")
+
+        print("\n[7b] 可选参数按 Electron IPC 语义还原")        # JSON.stringify(['chief', undefined]) 会写成 ["chief",null]，后端 .optional() 会拒绝；
         # 前端改用 $undefined 标记，后端还原成 undefined，真正的 null 仍按 null 处理。
         undefined_arg = {"$undefined": True}
         status, body = request(f"{base}/api/call/historyPage", ["chief", undefined_arg])

@@ -13,6 +13,21 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0047] - 2027-01-02
+
+### 修复
+
+- **连接器添加 MCP 服务器报「无法保护或读取 MCP 配置」**：上游的 `mcpProtection` 会检查 `safeStorage.getSelectedStorageBackend()`，判断用的存储后端是不是明文的 `basic_text`；UGOS 后端把 `electron` 换成自己的兼容层，而这个兼容层的 `safeStorage` 没有这个方法，于是直接抛错，连接器完全不可用。现在补上该方法（UGOS 用应用私有密钥，不属于明文后端），MCP 配置能正常保存，并且密钥仍然加密落盘（文件里是 `encryptedMcp`，明文令牌不落盘）。
+- **技能（Skill）点了没反应**：桌面版用系统的文件选择框挑技能文件夹，NAS 上没有这个对话框，上游的 `pickSkill` 只能取消。现在改为：
+  - 后端在已授权目录里查找带 `SKILL.md` 的文件夹，前端弹出一个选择列表让用户挑；
+  - 用户选中的路径交给后端记录，后端的文件对话框读走它，效果与用户在对话框里选了一次相同；
+  - 提交的路径仍限制在已授权目录或应用数据目录内，越权路径返回 400。
+
+### 测试
+
+- 新增 `ugnas/backend/electron-shim.test.ts`（2 项），确认 `safeStorage` 的加密后端与加解密可用。
+- `smoke-test.py` 增加连接器与技能两组用例：MCP 服务器可添加、可读回、配置已加密落盘；技能可从已授权目录列出、路径可提交、越权路径被拒，共 49 项全过。
+
 ## [1.0.6.0046] - 2027-01-02
 
 ### 修复

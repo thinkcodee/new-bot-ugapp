@@ -31,3 +31,7 @@ ugnas/rootfs_arm64/bin/node
 ugnas/build/
 ugnas/build_dir/
 
+# UGOS 后端在应用数据目录生成的加密密钥（本地测试时落在仓库根目录）
+.credential.key
+.pending-pick
+

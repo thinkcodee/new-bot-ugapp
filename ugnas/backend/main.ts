@@ -21,9 +21,11 @@ import { createStore } from '../../harness/store'
 import { isPdf } from '../../shared/attachment'
 import { app as electronApp } from 'electron'
 import type { HarnessEvent } from '../../shared/bridge'
+import { SKILL_FILE } from '../../shared/skill'
 import { BYTES_KEY, REMOTE_API, UNDEFINED_KEY } from '../../shared/ugnasProtocol'
 import { setLanguage } from '../../shared/language'
 import { strings } from '../../shared/strings'
+import { DATA_HOME, pendingPickFile } from './electron-shim'
 import { libraryFileResponse } from './libraryResponse'
 import { readSettings, writeSettings, type UgnasSettings } from './workspaceConfig'
 
@@ -365,6 +367,46 @@ function isAuthorizedFolder(target: string): boolean {
   return false
 }
 
+/** 可安装的技能：已授权目录里带 SKILL.md 的文件夹。 */
+function skillFolders(): { name: string; path: string }[] {
+  const found: { name: string; path: string }[] = []
+  const seen = new Set<string>()
+  const walk = (dir: string, depth: number) => {
+    if (depth > 4) return
+    let names: string[]
+    try {
+      names = fs.readdirSync(dir).filter((name) => !name.startsWith('.'))
+    } catch {
+      return
+    }
+    for (const name of names.sort()) {
+      const full = path.join(dir, name)
+      let stat: fs.Stats
+      try {
+        stat = fs.statSync(full)
+      } catch {
+        continue
+      }
+      if (!stat.isDirectory()) continue
+      if (fs.existsSync(path.join(full, SKILL_FILE))) {
+        if (!seen.has(full)) {
+          seen.add(full)
+          found.push({ name, path: full })
+        }
+        continue // skill 文件夹里面不再找嵌套的 skill
+      }
+      walk(full, depth + 1)
+    }
+  }
+  // 从 shared/ 下的实际条目出发：软链的链接目标在应用沙箱里是真实路径，
+  // 用条目自己的路径拼出来，目录名才对得上。
+  for (const entry of sharedEntries()) {
+    const real = fs.existsSync(entry.path) ? entry.path : path.join(SHARED_DIR, entry.relative)
+    walk(real, 0)
+  }
+  return found
+}
+
 /** NAS 的局域网地址（IPv4，回环除外）：展示在设置页供浏览器输入。 */
 function lanAddresses(): string[] {
   const results: string[] = []
@@ -576,6 +618,30 @@ async function main() {
       if (!fs.statSync(realTarget).isDirectory()) throw new HttpError(400, 'Not a folder')
       writeSettings(DATA_DIR, { workspaceRoot: realTarget })
       return sendJson(response, { ok: true, restartRequired: true, root: realTarget })
+    }
+
+    // 可安装的技能：在已授权目录里找带 SKILL.md 的文件夹（NAS 上没有系统文件选择框）
+    if (pathname === '/api/ugnas/skills' && request.method === 'GET') {
+      return sendJson(response, { skills: skillFolders() })
+    }
+
+    // 前端把用户选好的技能路径写下来，shim 的 showOpenDialog 会读走它
+    if (pathname === '/api/ugnas/pick' && request.method === 'POST') {
+      const body = z.object({ path: z.string().trim().min(1).max(4096) }).parse(JSON.parse(await bodyOf(request, 8192)))
+      const target = path.resolve(body.path)
+      const realData = fs.realpathSync(DATA_DIR)
+      let realTarget = ''
+      try {
+        realTarget = fs.realpathSync(target)
+      } catch {
+        throw new HttpError(400, 'Not a folder')
+      }
+      const insideData = realTarget === realData || realTarget.startsWith(realData + path.sep)
+      if (!insideData && !isAuthorizedFolder(realTarget)) throw new HttpError(400, 'Not an authorized folder')
+      if (!fs.statSync(realTarget).isDirectory()) throw new HttpError(400, 'Not a folder')
+      fs.mkdirSync(DATA_HOME, { recursive: true })
+      fs.writeFileSync(pendingPickFile(), realTarget, 'utf8')
+      return sendJson(response, { ok: true, path: realTarget })
     }
 
     if (pathname === '/api/auth/login' && request.method === 'POST') {

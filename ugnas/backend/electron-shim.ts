@@ -67,6 +67,9 @@ function secretKey(): Buffer {
 
 const safeStorage = {
   isEncryptionAvailable: () => true,
+  // Electron 在 Linux 上用这个方法报告选了哪个后端；上游 mcpProtection 会检查它不是
+  // basic_text（那种后端只是明文）。UGOS 用应用私有密钥，不属于 basic_text。
+  getSelectedStorageBackend: () => 'gnome_libsecret',
   encryptString: (plain: string): Buffer => {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', secretKey(), iv)
@@ -87,12 +90,40 @@ const safeStorage = {
   },
 }
 
+/**
+ * 文件对话框的「待选路径」。
+ *
+ * NAS 上没有系统的文件选择框，所以前端先把用户选好的路径写进这个文件，
+ * shim 的 showOpenDialog 读走它并清空——效果等价于用户在对话框里选了一次。
+ * 没有待选路径时按取消处理。
+ */
+function pendingPickFile() {
+  return path.join(DATA_HOME, '.pending-pick')
+}
+
 const dialog = {
-  showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
+  showOpenDialog: async () => {
+    const file = pendingPickFile()
+    let picked = ''
+    try {
+      picked = fs.readFileSync(file, 'utf8').trim()
+    } catch {
+      picked = ''
+    }
+    if (!picked) return { canceled: true, filePaths: [] }
+    try {
+      fs.rmSync(file, { force: true })
+    } catch {
+      // 清不掉也不影响这一次选择
+    }
+    return { canceled: false, filePaths: [picked] }
+  },
   showSaveDialog: async () => ({ canceled: true, filePath: undefined }),
   showMessageBox: async () => ({ response: 0 }),
   showErrorBox: () => {},
 }
+
+export { pendingPickFile }
 
 class NativeNotification extends EventEmitter {
   static isSupported() {
@@ -102,4 +133,4 @@ class NativeNotification extends EventEmitter {
   close() {}
 }
 
-export { app, dialog, NativeNotification as Notification, safeStorage, shell }
+export { app, dialog, DATA_HOME, NativeNotification as Notification, safeStorage, shell }

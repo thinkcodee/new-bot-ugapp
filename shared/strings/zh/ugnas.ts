@@ -62,6 +62,13 @@ export const ugnas = {
     backupHint: '桌面版的这些功能依赖系统文件对话框，NAS 上不提供。',
     backupManagedByNas: '请使用应用中心的备份/快照，或直接备份上面的数据目录。',
   },
+  skillPicker: {
+    title: '选择技能文件夹',
+    hint: '下面是在已授权目录里找到的技能（含有 SKILL.md 的文件夹）。选一个安装到机器人。',
+    loading: '正在查找…',
+    empty: '已授权目录里没有找到技能。把技能文件夹放到已授权的目录里再试。',
+    close: '关闭',
+  },
   webSettings: {
     title: 'Web 浏览器访问',
     loading: '正在读取…',

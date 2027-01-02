@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { type Bot, MAIN_BOT_ID } from '../../shared/bot'
 import type { SkillView } from '../../shared/skill'
 import { strings } from '../../shared/strings'
+import { UgnasSkillPicker } from '../ugnas/UgnasSkillPicker'
 import { BotAvatar } from '../bot/BotAvatar'
 import { PanelAddRow, PanelEmpty } from '../bot/PanelCard'
 import { Collapsible } from '../ui/Collapsible'
@@ -61,6 +62,7 @@ export function SkillsTab({ bot, bots, skills, onFill, upload }: Props) {
         title={isMain ? words.teachTeam : words.teach}
         hint={isMain ? words.teachTeamHint : words.teachHint}
       />
+      {upload.pendingPath !== null && <UgnasSkillPicker upload={upload} />}
     </>
   )
 }

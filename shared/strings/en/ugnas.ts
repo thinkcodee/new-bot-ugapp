@@ -64,6 +64,13 @@ export const ugnas: Strings['ugnas'] = {
     backupHint: 'These desktop features need native file dialogs, which are not available on the NAS.',
     backupManagedByNas: 'Use App Center backups/snapshots, or back up the data directory shown above.',
   },
+  skillPicker: {
+    title: 'Pick a skill folder',
+    hint: 'These are the skills found in the authorized folders (folders holding a SKILL.md). Pick one to install it.',
+    loading: 'Looking…',
+    empty: 'No skill found in the authorized folders. Put a skill folder in an authorized folder and try again.',
+    close: 'Close',
+  },
   webSettings: {
     title: 'Web Browser Access',
     loading: 'Loading…',

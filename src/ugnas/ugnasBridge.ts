@@ -103,6 +103,31 @@ export async function ugnasLogin(password: string): Promise<void> {
   }
 }
 
+/** 已授权目录里可安装的技能（带 SKILL.md 的文件夹）。 */
+const UgnasSkillsSchema = z.object({ skills: z.array(z.object({ name: z.string(), path: z.string() })) })
+
+export async function ugnasSkills(): Promise<{ name: string; path: string }[]> {
+  const response = await fetch('/api/ugnas/skills', { credentials: 'same-origin' })
+  if (!response.ok) throw new Error(`UGOS skills failed: ${response.status}`)
+  return UgnasSkillsSchema.parse(await response.json()).skills
+}
+
+/**
+ * 把用户选好的技能路径交给后端。
+ *
+ * NAS 上没有系统的文件选择框，所以后端的 showOpenDialog 会读走这里写下的路径，
+ * 效果等价于用户在对话框里选了一次。
+ */
+export async function ugnasPickPath(target: string): Promise<void> {
+  const response = await fetch('/api/ugnas/pick', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: target }),
+  })
+  if (!response.ok) throw new Error(await reasonOf(response))
+}
+
 /**
  * UGOS 原生应用的 AppBridge：所有方法都通过同源 `/api/call/<method>` 调用 NAS 上的后端，
  * 事件通过 `/api/events` (SSE) 推送。用 Proxy 动态映射，上游新增 bridge 方法时无需同步修改此文件。
