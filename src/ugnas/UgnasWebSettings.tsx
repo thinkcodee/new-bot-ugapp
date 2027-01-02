@@ -36,6 +36,7 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [portInput, setPortInput] = useState('')
+  const [manualPath, setManualPath] = useState('')
 
   useReadOnMount(
     () => ugnasInfo(),
@@ -175,14 +176,16 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
         <SettingsRow id="ugnas-shared-entries" label={words.mountedDirs} hint={words.mountedDirsHint}>
           <div className="flex flex-col items-end gap-2">
             {info.sharedEntries.length > 0 ? (
-              <div className="flex flex-col items-end gap-1">
+              <div className="flex max-w-full flex-col items-end gap-2">
                 {info.sharedEntries.map((entry) => {
-                  const target = `${info.sharedDir}/${entry}`
-                  const selected = info.workspaceRoot === target
+                  const selected = info.workspaceRoot === entry.path
                   return (
-                    <div key={entry} className="flex items-center gap-2">
-                      <code className="rounded-md bg-bubble px-2 py-0.5 text-sm">{entry}</code>
-                      <Button disabled={busy || selected} onClick={() => changeWorkspace(entry)}>
+                    <div key={entry.relative} className="flex max-w-full items-center gap-2">
+                      <div className="flex min-w-0 flex-col items-end">
+                        <span className="text-sm text-ink">{entry.name}</span>
+                        <code className="text-xs text-muted break-all">{entry.path}</code>
+                      </div>
+                      <Button disabled={busy || selected} onClick={() => changeWorkspace(entry.relative)}>
                         {selected ? words.current : words.use}
                       </Button>
                     </div>
@@ -199,6 +202,21 @@ export function UgnasWebSettings({ bridge: _bridge }: Props) {
             )}
           </div>
         </SettingsRow>
+        <SettingsRow id="ugnas-workspace-manual" label={words.manualPath}>
+          <div className="flex items-center gap-2">
+            <TextInput
+              id="ugnas-workspace-manual"
+              value={manualPath}
+              placeholder={words.manualPlaceholder}
+              onChange={(event) => setManualPath(event.target.value)}
+              className="h-9 w-72 rounded-md font-mono"
+            />
+            <Button disabled={busy || manualPath.trim() === ''} onClick={() => changeWorkspace(manualPath.trim())}>
+              {words.applyManual}
+            </Button>
+          </div>
+        </SettingsRow>
+        <p className="px-5 py-2 text-xs text-muted">{words.manualPathHint}</p>
         <SettingsRow
           id="ugnas-shared-dir"
           label={words.sharedDir}

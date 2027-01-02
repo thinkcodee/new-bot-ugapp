@@ -12,7 +12,13 @@ const UgnasInfoSchema = z.object({
   addresses: z.array(z.string()),
   dataDir: z.string(),
   sharedDir: z.string(),
-  sharedEntries: z.array(z.string()),
+  sharedEntries: z.array(
+    z.object({
+      name: z.string(),
+      path: z.string(),
+      relative: z.string(),
+    }),
+  ),
   workspaceRoot: z.string(),
   defaultWorkspaceRoot: z.string(),
 })
@@ -55,7 +61,7 @@ export async function ugnasInfo(): Promise<UgnasInfo> {
 const UgnasWorkspaceResult = z.object({ restartRequired: z.boolean(), root: z.string() })
 const UgnasWebResult = z.object({ ok: z.boolean(), webEnabled: z.boolean(), webPort: z.number().nullable() })
 
-/** 切换工作空间目录（只能选已授权挂载的目录）；改动在应用重启后生效。 */
+/** 切换工作空间目录（选已授权目录，或手动填写应用内可见的绝对路径）；改动在应用重启后生效。 */
 export async function ugnasSetWorkspace(root: string): Promise<z.infer<typeof UgnasWorkspaceResult>> {
   const response = await fetch('/api/ugnas/workspace', {
     method: 'POST',

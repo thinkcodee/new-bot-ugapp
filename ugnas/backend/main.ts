@@ -284,18 +284,62 @@ function isSameHost(origin: string, hostHeader: string | undefined): boolean {
   }
 }
 
-/** 用户授权的可访问目录（allow_add_access_path）：软链放在应用安装目录 shared/ 下。 */
+/**
+ * 用户授权的可访问目录（allow_add_access_path）。
+ *
+ * 官方文档说授权目录会「软链」到应用安装目录的 shared/ 下，但不同 UGOS 版本的做法
+ * 不一致：这台 NAS 上是 bind mount 出来的**真实目录**，层级保留了授权时的原路径
+ * （例如授权 /volume2/data/app/NewBot 后，shared/ 下是 volume2/data/app/NewBot）。
+ * 所以这里两种都支持：软链读它的目标，真实目录则把它当根，并把下级目录一并列出。
+ */
 const SHARED_DIR = process.env.UGAPP_SHARED_DIR || path.join(INSTALL_DIR, 'shared')
 
-function sharedEntries(): string[] {
-  try {
-    return fs
-      .readdirSync(SHARED_DIR)
-      .filter((name) => !name.startsWith('.'))
-      .sort()
-  } catch {
-    return []
+/** shared/ 下的一个可选项：显示名、绝对路径，以及它相对于 shared/ 的路径。 */
+interface SharedEntry {
+  /** 显示给用户的名字：软链用软链名，真实目录用最后一层目录名。 */
+  name: string
+  /** 应用内可见的绝对路径。 */
+  path: string
+  /** 相对于 shared/ 的相对路径，作为切换工作空间时的标识。 */
+  relative: string
+}
+
+/** 列出 shared/ 下所有可授权的目录（含下级），最多展开三层，避免无限递归。 */
+function sharedEntries(): SharedEntry[] {
+  const walk = (dir: string, relative: string, depth: number): SharedEntry[] => {
+    if (depth > 3) return []
+    let names: string[]
+    try {
+      names = fs.readdirSync(dir).filter((name) => !name.startsWith('.'))
+    } catch {
+      return []
+    }
+    const found: SharedEntry[] = []
+    for (const name of names.sort()) {
+      const full = path.join(dir, name)
+      const childRelative = relative ? `${relative}/${name}` : name
+      let real = ''
+      try {
+        real = fs.realpathSync(full)
+      } catch {
+        continue // 断掉的软链
+      }
+      let isDirectory = false
+      try {
+        isDirectory = fs.statSync(full).isDirectory()
+      } catch {
+        continue
+      }
+      if (!isDirectory) continue
+      const children = walk(full, childRelative, depth + 1)
+      // 真实目录下面可能还挂着更深的授权目录（volume2/data/app/NewBot 这种层级）。
+      // 只把最深的叶子列出来，中间层是它的路径前缀，列出来没有意义。
+      if (children.length > 0) found.push(...children)
+      else found.push({ name, path: real, relative: childRelative })
+    }
+    return found
   }
+  return walk(SHARED_DIR, '', 0)
 }
 
 /** NAS 的局域网地址（IPv4，回环除外）：展示在设置页供浏览器输入。 */
@@ -456,7 +500,9 @@ async function main() {
         dataDir: DATA_DIR,
         sharedDir: SHARED_DIR,
         sharedEntries: sharedEntries(),
-        workspaceRoot: core.workspace.root,
+        // 当前生效的工作空间：读配置里保存的值（改了还没重启时也能看到新路径），
+        // 未设置时用启动时算出的默认位置。
+        workspaceRoot: workspaceRoot() ?? core.workspace.root,
         defaultWorkspaceRoot: path.join(DATA_DIR, LIBRARY_DIR),
       })
     }
@@ -483,11 +529,29 @@ async function main() {
         writeSettings(DATA_DIR, {})
         return sendJson(response, { ok: true, restartRequired: true, root: path.join(DATA_DIR, LIBRARY_DIR) })
       }
-      // 只允许 shared/ 下已授权的目录（软链），防止越权访问任意路径
-      const resolved = path.resolve(SHARED_DIR, next)
+      // 只允许 shared/ 下已授权的目录，或应用自己数据目录下的路径，防止越权访问任意路径
       const realShared = fs.realpathSync(SHARED_DIR)
-      const realTarget = fs.realpathSync(resolved)
-      if (!realTarget.startsWith(realShared + path.sep)) throw new HttpError(400, 'Not an authorized folder')
+      const realData = fs.realpathSync(DATA_DIR)
+      let realTarget = ''
+      if (next.startsWith('/')) {
+        // 手动填写的绝对路径：必须在 shared/ 或数据目录内
+        try {
+          realTarget = fs.realpathSync(next)
+        } catch {
+          throw new HttpError(400, 'Not a folder')
+        }
+      } else {
+        // 选中的已授权目录：按相对路径解析
+        const resolved = path.resolve(SHARED_DIR, next)
+        try {
+          realTarget = fs.realpathSync(resolved)
+        } catch {
+          throw new HttpError(400, 'Not an authorized folder')
+        }
+      }
+      const insideShared = realTarget === realShared || realTarget.startsWith(realShared + path.sep)
+      const insideData = realTarget === realData || realTarget.startsWith(realData + path.sep)
+      if (!insideShared && !insideData) throw new HttpError(400, 'Not an authorized folder')
       if (!fs.statSync(realTarget).isDirectory()) throw new HttpError(400, 'Not a folder')
       writeSettings(DATA_DIR, { workspaceRoot: realTarget })
       return sendJson(response, { ok: true, restartRequired: true, root: realTarget })

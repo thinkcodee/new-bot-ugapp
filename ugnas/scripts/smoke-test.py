@@ -84,6 +84,8 @@ def main():
     home = tempfile.mkdtemp(prefix="ugnas-smoke-")
     shared = os.path.join(home, "shared")
     os.makedirs(os.path.join(shared, "docs"), exist_ok=True)
+    # 真实 NAS 上授权目录是 bind mount 的真实目录（保留授权时的层级），这里也建一份
+    os.makedirs(os.path.join(shared, "volume2", "data", "app", "NewBot"), exist_ok=True)
     os.makedirs(os.path.join(home, "data"), exist_ok=True)
 
     env = os.environ.copy()
@@ -182,15 +184,27 @@ def main():
         check("info 接口可用", status == 200, f"status={status}")
         check("返回 web 端口", info.get("webPort") == WEB_PORT, str(info.get("webPort")))
         check("返回局域网地址", len(info.get("addresses") or []) > 0, str(info.get("addresses")))
-        check("返回共享目录条目", info.get("sharedEntries") == ["docs"], str(info.get("sharedEntries")))
+        names = [e["name"] for e in info.get("sharedEntries", [])]
+        # 只列最深的叶子目录，中间层是路径前缀，不单独列出
+        check("返回共享目录条目", names == ["docs", "NewBot"], str(names))
         check("返回工作空间根", bool(info.get("workspaceRoot")), str(info.get("workspaceRoot")))
         check("返回只读数据目录", str(info.get("dataDir", "")).startswith("/"), str(info.get("dataDir")))
+        entries = {e["relative"]: e for e in info.get("sharedEntries", [])}
+        check("授权目录带真实路径", all(e["path"].startswith("/") for e in entries.values()),
+              str(entries))
+        check("授权目录含下级层级", "volume2/data/app/NewBot" in entries, str(sorted(entries)))
 
         print("\n[7] 工作空间目录切换")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": "docs"})
         check("切换到已授权目录成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
+        status, body = request(f"{base}/api/ugnas/workspace", {"root": "volume2/data/app/NewBot"})
+        check("切换到嵌套授权目录成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": "../../etc"})
         check("越权路径被拒 400", status == 400, f"status={status} body={body[:120]}")
+        status, body = request(f"{base}/api/ugnas/workspace", {"root": "/etc"})
+        check("越权绝对路径被拒 400", status == 400, f"status={status} body={body[:120]}")
+        status, body = request(f"{base}/api/ugnas/workspace", {"root": os.path.join(shared, "docs")})
+        check("手动填写已授权路径成功", status == 200 and json.loads(body).get("ok") is True, f"{status} {body[:160]}")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": ""})
         check("恢复默认可用", status == 200, f"status={status} body={body[:120]}")
 

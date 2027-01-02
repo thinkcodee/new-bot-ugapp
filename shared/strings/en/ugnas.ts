@@ -56,7 +56,7 @@ export const ugnas: Strings['ugnas'] = {
     workspaceHint: 'The folder the bots read and write files in, by default library/ inside the data directory.',
     workspaceAction: 'Custom workspace',
     workspaceActionHint:
-      'First authorize a folder in App Center → Settings → folder access, then pick one as the workspace on the NAS and browser access page.',
+      'First authorize a folder in App Center → Settings → accessible folders, then pick one as the workspace on the NAS and browser access page.',
     openWorkspace: 'Open workspace settings',
     loading: 'Loading…',
     backupSection: 'Backup and export',
@@ -96,13 +96,18 @@ export const ugnas: Strings['ugnas'] = {
     workspaceCurrentHint: 'The folder the bots read and write files in.',
     mountedDirs: 'Authorized folders',
     mountedDirsHint:
-      'Shown after you authorize a personal or shared folder in App Center → Settings → folder access. Pick one as the workspace.',
+      'Shown after you authorize a personal or shared folder in App Center → Settings → accessible folders. Pick one as the workspace.',
     noMounts: 'No folder authorized yet',
     use: 'Use as workspace',
     current: 'In use',
     resetDefault: 'Restore default folder',
+    manualPath: 'Enter a path',
+    manualPathHint:
+      'You can also paste the path of one of the folders above, or a folder inside it. The path must stay inside an authorized folder.',
+    manualPlaceholder: 'Paste a folder path',
+    applyManual: 'Apply',
     restartHint: 'Saved. It takes effect after the app restarts.',
     sharedDir: 'Mount root',
-    sharedDirHint: 'Folders the user authorizes are symlinked here, and the app can read and write them.',
+    sharedDirHint: 'Folders the user authorizes are mounted here, and the app can read and write them.',
   },
 }
