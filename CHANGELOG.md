@@ -13,6 +13,20 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0043] - 2027-01-02
+
+### 修复
+
+- **设置 → 数据 页出现红色 `getDataDir / getBackup is not available on UGOS`**：桌面版的数据目录迁移、自动备份与导出导入依赖 Electron 原生文件对话框，UGOS 没有装配这些 handler；而 UGOS bridge 的 Proxy 会把任何属性映射成 REST 调用，于是页面一打开就显示 404 报错，还留着点了必然失败的「打开 / 更改 / 导出 / 导入」按钮。
+  - 数据目录在 NAS 上由**绿联应用中心分配并管理**（形如 `/volumeX/@appdata/<app_id>/data`），无需也不能在应用内更改。现在 UGOS 用专属的「数据」设置页只读展示真实数据目录与当前工作空间，并说明备份/迁移请走应用中心，不再显示无效按钮和报错。
+  - 真正可配置的是**工作空间目录**：页面新增「去设置工作空间」直接跳到「NAS 与浏览器访问」页；需先在「应用中心 → 应用设置 → 目录授权」授权文件夹，再在设置页选一个作为工作空间，重启应用后生效。
+  - `/api/ugnas/info` 增加 `dataDir` 字段；UGOS bridge 对 `getDataDir`、`getBackup` 给出本地降级实现，避免其它调用点再触发 404。
+
+### 测试
+
+- 新增 `src/ugnas/UgnasDataSettings.test.tsx`（2 项），`ugnasBridge.test.ts` 增加降级调用测试（共 4 项），`smoke-test.py` 增加 `dataDir` 校验（共 35 项）。
+- 本地无头浏览器以 1280×900 桌面尺寸实测设置 → 数据：显示真实数据目录与工作空间路径、无 `not available on UGOS`、无「打开 / 更改」按钮，仅有「复制」和「去设置工作空间」。
+
 ## [1.0.6.0042] - 2027-01-01
 
 ### 修复

@@ -17,6 +17,7 @@ import { ConnectorsSettings } from './ConnectorsSettings'
 import type { UpdateProps } from './UpdateCheck'
 import { UsageSettings } from './usage/UsageSettings'
 import { strings } from '../../shared/strings'
+import { UgnasDataSettings } from '../ugnas/UgnasDataSettings'
 import { UgnasWebSettings } from '../ugnas/UgnasWebSettings'
 
 export type SettingsPage =
@@ -140,7 +141,12 @@ export function SettingsDialog({
         )}
         {page === 'model' && <ModelSettings bridge={bridge} services={services} onServicesChange={onServicesChange} />}
         {page === 'connectors' && <ConnectorsSettings bridge={bridge} />}
-        {page === 'data' && <DataSettings bridge={bridge} />}
+        {page === 'data' &&
+          (import.meta.env.VITE_UGNAS === 'true' ? (
+            <UgnasDataSettings onOpenWorkspace={() => onPage('ugnas')} />
+          ) : (
+            <DataSettings bridge={bridge} />
+          ))}
         {page === 'dismissed' && <DismissedSettings dismissed={dismissed} onRestore={onRestore} onDelete={onDelete} />}
         {page === 'usage' && <UsageSettings bridge={bridge} bots={bots} />}
         {page === 'community' && <CommunitySettings />}

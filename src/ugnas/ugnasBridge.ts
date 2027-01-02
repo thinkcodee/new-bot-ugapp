@@ -10,6 +10,7 @@ const UgnasInfoSchema = z.object({
   webPort: z.number().nullable(),
   gatewayHttpPort: z.number().nullable(),
   addresses: z.array(z.string()),
+  dataDir: z.string(),
   sharedDir: z.string(),
   sharedEntries: z.array(z.string()),
   workspaceRoot: z.string(),
@@ -170,6 +171,11 @@ export function createUgnasBridge(): { bridge: AppBridge; connection: Connection
     // 必须显式置空，否则 Proxy 会把它当成 bridge 方法返回一个函数，App 会据此渲染
     // DeviceEntry，而它没有 subscribe，React 会在渲染期抛错并清空整个页面（白屏）。
     mobileAccess: undefined,
+    // 桌面版的数据目录/自动备份依赖 Electron 的文件对话框，UGOS 上由应用中心管理。
+    // 显式给出降级实现，避免 Proxy 把它们当 REST 方法调用后返回
+    // "xxx is not available on UGOS"，在设置页里显示成红色报错。
+    getDataDir: () => ugnasInfo().then((info) => info.dataDir),
+    getBackup: () => Promise.resolve(null),
     attachmentUrl: (filePath: string) => REMOTE_API.attachment + pathOf(filePath),
     miniAppUrl: (botId: string, miniAppId: string, version: number, dataAt: number | null) =>
       `${REMOTE_API.miniApp}${encodeURIComponent(botId)}/${encodeURIComponent(miniAppId)}/${version}?data=${dataAt ?? 0}`,

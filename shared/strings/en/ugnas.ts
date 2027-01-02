@@ -45,6 +45,25 @@ export const ugnas: Strings['ugnas'] = {
     pickModel: 'Pick a model',
     noModel: 'No model is available yet',
   },
+  dataSettings: {
+    title: 'Data',
+    intro: 'Bots, memories, chat history and the local library all live in the app data directory on the NAS.',
+    location: 'Storage location',
+    dataDir: 'Data directory',
+    dataDirHint:
+      'Assigned and managed by the UGREEN NAS App Center; it cannot be changed here. Use App Center to back up or migrate it.',
+    workspace: 'Current workspace',
+    workspaceHint: 'The folder the bots read and write files in, by default library/ inside the data directory.',
+    workspaceAction: 'Custom workspace',
+    workspaceActionHint:
+      'First authorize a folder in App Center → Settings → folder access, then pick one as the workspace on the NAS and browser access page.',
+    openWorkspace: 'Open workspace settings',
+    loading: 'Loading…',
+    backupSection: 'Backup and export',
+    backupTitle: 'Automatic backups, export and import',
+    backupHint: 'These desktop features need native file dialogs, which are not available on the NAS.',
+    backupManagedByNas: 'Use App Center backups/snapshots, or back up the data directory shown above.',
+  },
   webSettings: {
     title: 'Web Browser Access',
     loading: 'Loading…',

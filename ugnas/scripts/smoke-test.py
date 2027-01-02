@@ -184,6 +184,7 @@ def main():
         check("返回局域网地址", len(info.get("addresses") or []) > 0, str(info.get("addresses")))
         check("返回共享目录条目", info.get("sharedEntries") == ["docs"], str(info.get("sharedEntries")))
         check("返回工作空间根", bool(info.get("workspaceRoot")), str(info.get("workspaceRoot")))
+        check("返回只读数据目录", str(info.get("dataDir", "")).startswith("/"), str(info.get("dataDir")))
 
         print("\n[7] 工作空间目录切换")
         status, body = request(f"{base}/api/ugnas/workspace", {"root": "docs"})

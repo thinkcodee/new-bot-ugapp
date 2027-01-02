@@ -40,3 +40,21 @@ it('leaves the upstream mobile pairing bridge absent, as UGOS has its own phone 
 it('still maps a real bridge method to a REST call', () => {
   expect(typeof Reflect.get(bridgeWithoutNetwork(), 'getLanguage')).toBe('function')
 })
+
+it('degrades the Electron-only data and backup calls without a REST 404', async () => {
+  const fetchMock = vi.fn(async (_url: string) => ({ ok: false, status: 0 }))
+  vi.useFakeTimers()
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    const bridge = createUgnasBridge().bridge
+    expect(await bridge.getBackup()).toBeNull()
+    // getDataDir 读的是 /api/ugnas/info，不能落到 /api/call/getDataDir（那里会 404）
+    await bridge.getDataDir().catch(() => {})
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls).toContain('/api/ugnas/info')
+    expect(urls.some((url) => url.includes('/api/call/getDataDir'))).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
+})

@@ -452,6 +452,8 @@ async function main() {
         // UGOS 网关对外端口（10023 http / 10024 https 由系统分配，nginx 代理到本应用）
         gatewayHttpPort: gatewayHttpPort(),
         addresses: lanAddresses(),
+        // 数据目录由 UGOS 应用中心分配：只读展示，不在应用内迁移（桌面版的文件对话框不可用）
+        dataDir: DATA_DIR,
         sharedDir: SHARED_DIR,
         sharedEntries: sharedEntries(),
         workspaceRoot: core.workspace.root,
