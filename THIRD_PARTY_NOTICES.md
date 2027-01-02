@@ -40,6 +40,17 @@ Copyright 2023 Vercel, Inc.
 
 These packages are distributed under the [Apache License, Version 2.0](docs/Apache-2.0.txt).
 
+## Android libraries
+
+The Android app uses the following native libraries under the [Apache License, Version 2.0](docs/Apache-2.0.txt).
+
+- [CameraX](https://developer.android.com/jetpack/androidx/releases/camera) from the Android Open Source Project
+  (`androidx.camera:camera-camera2`, `androidx.camera:camera-lifecycle`, `androidx.camera:camera-view`)
+  provides camera previews and frames for scanning pairing codes.
+- [ZXing Core](https://github.com/zxing/zxing) from the ZXing authors (`com.google.zxing:core`) decodes QR codes.
+- [Kotlin coroutines for Android](https://github.com/Kotlin/kotlinx.coroutines) from JetBrains
+  (`org.jetbrains.kotlinx:kotlinx-coroutines-android`) supports asynchronous work.
+
 ## LiteLLM model catalog
 
 `harness/modelCatalog.json` is a copy of `model_prices_and_context_window.json` from LiteLLM
@@ -71,7 +82,7 @@ SOFTWARE.
 
 ## LobeHub Icons
 
-The colour model maker marks in `src/settings/ModelLogo.tsx`, and the coding agent and Figma marks in
+The colour model maker marks in `src/settings/ModelLogo.tsx` and `mobile/assets/services/`, and the coding agent and Figma marks in
 `src/settings/ConnectorLogo.tsx`, are taken from LobeHub Icons
 (https://github.com/lobehub/lobe-icons, package `@lobehub/icons-static-svg`), used under the MIT License. Each mark
 is a trademark of its maker and is shown only to say which maker's model a row is about.

@@ -13,6 +13,17 @@
 
 > 桌面版 NewBot 的功能演进见 [thinkcodee/new-bot](https://github.com/thinkcodee/new-bot)（同步上游）与 [zhukunpenglinyutong/new-bot](https://github.com/zhukunpenglinyutong/new-bot)（原始仓库）。
 
+## [1.0.6.0048] - 2027-01-02
+
+### 同步
+
+- **核对上游 `zhukunpenglinyutong/newbot`**（最新发布仍是 v1.0.5，main 停在 `ca5990f`，`codex/mobile-app` 分支落后 main 56 个提交、无新内容）。逐文件比对上游 v1.0.5 的 1285 个文件与本仓库：1268 个共有文件里只有 21 个内容不同，全部是 UGOS 适配（`main.tsx` 的 `VITE_UGNAS` 分支、`SettingsDialog` 的 NAS 页签、`biome.json` 的 override、`package.json` 的 `@ugreen-nas/core` 等），**上游功能没有遗漏**。
+- **补齐同步时漏掉的上游文件**：
+  - `docs/architecture.md`、`docs/conventions.md`、`docs/glossary.md`、`docs/performance.md`、`docs/mobile-distribution.md`、`docs/mobile-experience-plan.md`（上游的架构与编码规范文档，`conventions.test.ts` 的注释引用了它们）；
+  - `docs/mobile.md` 更新到上游 1.0.5 的 1061 行版本（原为 45 行的旧稿）；
+  - `.reports/` 下的桌面性能基线与代码质量评审记录，以及 `build/tray-win.png`；
+  - `THIRD_PARTY_NOTICES.md` 补上上游新增的 **Android 原生库声明**（CameraX、ZXing Core、Kotlin coroutines）——本仓库包含 Flutter 手机端源码 `mobile/`，该声明适用。
+
 ## [1.0.6.0047] - 2027-01-02
 
 ### 修复
